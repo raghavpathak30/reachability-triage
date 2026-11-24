@@ -400,13 +400,19 @@ def _analyse(matches, snapshot, fetched, fix_fetched, combined: CombinedIndex, c
         origins = {}
         gaps.append(Gap("dist_error", None, f"shared analysis context: {ctx_failure}"))
     indexed = {o for o in origins.values() if o not in ("app", "?")}
-    inbound: set[str] = set()  # dists with an edge from a module in C(A) into one of their modules
+    # Module-level edge reachability from C(A) over the same edge list Phase A/B query (index edges plus
+    # scan-side link edges): a dist with a module in this set is never demoted to level 2.
+    graph: dict[str, set[str]] = {}
     for e in combined.index.edges + combined.link_edges:
-        # Any edge into a dist from a module the dist does not own counts (the caller need not be in
-        # C(A)): a path app -> Y -> X with Y outside C(A) must not lose X to level 2.
-        owner = origins.get(e.callee_id.split(":", 1)[0])
-        if owner and owner not in ("app", "?") and origins.get(e.caller_id.split(":", 1)[0]) != owner:
-            inbound.add(owner)
+        graph.setdefault(e.caller_id.split(":", 1)[0], set()).add(e.callee_id.split(":", 1)[0])
+    seen_mods = set(closure.modules)
+    todo = list(seen_mods)
+    while todo:
+        for nxt in graph.get(todo.pop(), ()):
+            if nxt not in seen_mods:
+                seen_mods.add(nxt)
+                todo.append(nxt)
+    inbound = {origins[mod] for mod in seen_mods if origins.get(mod) not in (None, "app", "?")}
     mismatch: set[str] = set()
     counts: dict[tuple, list] = {}
 

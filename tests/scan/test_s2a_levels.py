@@ -320,3 +320,15 @@ def test_bisection_dropped_dist_is_not_level2(tmp_path, monkeypatch):
     (f,) = res.findings
     assert any(g.kind == "dist_error" and g.dist == "lib" for g in res.gaps)
     assert f.reason_code != "NOT_IMPORTED_BY_APP_CODE" and f.evidence_level == "no_target_symbol"
+
+
+def test_unimported_dist_calling_another_unimported_dist_is_still_level2(tmp_path):
+    s = make_scan(
+        tmp_path, app_files={"main.py": NOT_IMPORTED_APP}, pins={"lib": "1.0", "bcaller": "1.0"},
+        wheels={("lib", "1.0"): lib_files(LIB_OLD), ("lib", "2.0"): lib_files(LIB_NEW),
+                ("bcaller", "1.0"): {"bcaller/__init__.py": "from lib.core import f\n\n\ndef g():\n    return f(1)\n"}},
+        advisories=[advisory("GHSA-aaaa-bbbb-cccc", "lib")],
+    )
+    res = _run(s)
+    (f,) = res.findings
+    assert f.evidence_level == "package_installed_not_imported" and res.stats["closure_path_mismatch"] == 0
