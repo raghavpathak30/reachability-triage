@@ -1,0 +1,29 @@
+{
+ "id": "E4w",
+ "advisories": {
+  "SYNTH-0001": {
+   "verdict": [
+    "unknown"
+   ],
+   "evidence_level": [
+    "no_target_symbol"
+   ],
+   "reason_code": [
+    "NO_WHEEL"
+   ]
+  }
+ },
+ "inventory": {
+  "dkimpy": {
+   "version": "1.1.8",
+   "status": "pinned"
+  }
+ },
+ "closure_complete": false,
+ "closure_gap_kinds": [
+  "no_wheel"
+ ],
+ "malicious": [],
+ "summary_lead": null,
+ "note": "synthetic advisory on dkimpy; dkimpy is sdist-only (no wheel in the wheel dir); the app imports dkim"
+}

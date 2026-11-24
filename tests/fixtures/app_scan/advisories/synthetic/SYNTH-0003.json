@@ -1,0 +1,19 @@
+{
+ "schema_version": "1.9.0",
+ "id": "SYNTH-0003",
+ "modified": "2026-11-24T00:00:00Z",
+ "aliases": [],
+ "summary": "synthetic advisory for S2a row T2",
+ "details": "Synthetic. Names no function.",
+ "affected": [
+  {
+   "package": {
+    "name": "tzdata",
+    "ecosystem": "PyPI"
+   },
+   "versions": [
+    "2024.2"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,31 @@
+{
+ "id": "T3",
+ "advisories": {
+  "SYNTH-0004": {
+   "verdict": [
+    "unknown"
+   ],
+   "evidence_level": [
+    "package_installed_not_imported"
+   ],
+   "reason_code": [
+    "NOT_IMPORTED_BY_APP_CODE"
+   ]
+  }
+ },
+ "inventory": {
+  "sqlalchemy": {
+   "version": "2.0.36",
+   "status": "pinned"
+  },
+  "psycopg": {
+   "version": "3.2.3",
+   "status": "pinned"
+  }
+ },
+ "closure_complete": true,
+ "closure_gap_kinds": [],
+ "malicious": [],
+ "summary_lead": null,
+ "note": "URL-string driver: create_engine('postgresql+psycopg://...') loads the dialect and driver by string"
+}

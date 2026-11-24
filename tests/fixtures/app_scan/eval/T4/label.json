@@ -1,0 +1,31 @@
+{
+ "id": "T4",
+ "advisories": {
+  "SYNTH-0005": {
+   "verdict": [
+    "unknown"
+   ],
+   "evidence_level": [
+    "package_installed_not_imported"
+   ],
+   "reason_code": [
+    "NOT_IMPORTED_BY_APP_CODE"
+   ]
+  }
+ },
+ "inventory": {
+  "django": {
+   "version": "4.2.17",
+   "status": "pinned"
+  },
+  "djangorestframework": {
+   "version": "3.15.2",
+   "status": "pinned"
+  }
+ },
+ "closure_complete": true,
+ "closure_gap_kinds": [],
+ "malicious": [],
+ "summary_lead": null,
+ "note": "settings-string import: INSTALLED_APPS = ['rest_framework']"
+}
