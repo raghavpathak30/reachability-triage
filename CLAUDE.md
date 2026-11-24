@@ -45,12 +45,7 @@ section, DEMO.md browser walkthrough, `DECISIONS.md` §20; plan
 not do is listed in the web UI bullet of NOT BUILT above. The web container
 resolves `api` once at nginx startup, so restart `web` after recreating `api`. The CI
 `web` job has run and passed on GitHub.
-Also not built (app scan): evidence levels 2-4 (`module_imported_by_app`,
-`no_target_symbol`, `package_installed_not_imported`) and the import closure
-(unit S2a) — every `unknown` finding has `evidence_level: null` and the text
-output says the import closure was not evaluated
-(`src/reachability/scan/render.py`); the registry codes
-`NOT_IMPORTED_BY_APP_CODE` and `DEPENDENCY_PIN_FIX` are never emitted
+Also not built (app scan): the registry code `DEPENDENCY_PIN_FIX` is never emitted
 (`src/reachability/scan/reasons.py`); per-dist cached indexes (S2b); the §4
 eval corpus and a `scan-eval` CI job (S3: no workflow in `.github/workflows/`
 runs a scan); S4's product shell (no `pyproject.toml` or console script — the
@@ -89,6 +84,25 @@ gap). Class nodes are never targets. Only a confident path to a `high` target is
 `NOT_REACHABLE` maps to `unknown` / `NO_PATH_FOUND`
 (`src/reachability/scan/query.py`). App and wheel source is parsed with `ast`,
 never imported or run.
+
+App scan unit S2a (`DECISIONS.md` §32) is built: every finding has one evidence
+level, an `evidence` object and a registry `message`, and the text output ends
+with `closure complete` or `closure incomplete: N gaps`
+(`src/reachability/scan/render.py`; `import_closure_evaluated` is true). The app
+import closure C(A) is `compute_closure` (`src/reachability/scan/closure.py:120`);
+imports in `match` cases and `except*` handlers, which L1 does not walk, are added
+by `_extra_imports` (`closure.py:74`). An indexed dist with no module in C(A) and no
+inbound edge from C(A) is level 2 `package_installed_not_imported` /
+`NOT_IMPORTED_BY_APP_CODE`, decided before any fix or query work
+(`pipeline.py:417`, `pipeline.py:206`); levels 3 and 4 are assigned in `_leveled`
+(`pipeline.py:318`); `closure_complete` counts only the gap kinds in
+`CLOSURE_GAP_KINDS` (`models.py:19`). Level-2 evidence reads installed METADATA
+and `entry_points.txt` (`distmeta.py:50`, wheel extraction rules version 2,
+`fetch.py:29`). Messages come from `TEMPLATES` (`reasons.py:95`). The app input is
+capped at 20,000 files, 200 MB of `.py` and depth 32 before any fetch
+(`combined.py:32-41`, `pipeline.py:147`). Gate: miniature-lane rows E2, E4, E4w,
+T1-T7, T9 (`tests/scan/test_s2a_rows.py`); the real-wheel lane and the open-webui
+re-run are separate, and the level-2 reading can hide the would-be reason code.
 
 Live LLM API integration and content-hash caching, previously listed
 here, are now built — see the Phase 5 paragraph below and
