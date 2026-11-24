@@ -94,7 +94,7 @@ imports in `match` cases and `except*` handlers, which L1 does not walk, are add
 by `_extra_imports` (`closure.py:74`). An indexed dist with no module in C(A) and no
 inbound edge from C(A) is level 2 `package_installed_not_imported` /
 `NOT_IMPORTED_BY_APP_CODE`, decided before any fix or query work
-(`pipeline.py:417`, `pipeline.py:206`); levels 3 and 4 are assigned in `_leveled`
+(`is_level2`, `pipeline.py:432`, applied at `pipeline.py:551`; the closure is computed at `pipeline.py:206`); levels 3 and 4 are assigned in `_leveled`
 (`pipeline.py:318`); `closure_complete` counts only the gap kinds in
 `CLOSURE_GAP_KINDS` (`models.py:19`). Level-2 evidence reads installed METADATA
 and `entry_points.txt` (`distmeta.py:50`, wheel extraction rules version 2,
