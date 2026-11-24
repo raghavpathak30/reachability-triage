@@ -26,7 +26,7 @@ ALLOWED_HOSTS = frozenset({PYPI_HOST, FILES_HOST})
 MAX_JSON_BYTES = 10 * 1024 * 1024
 MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024
 DOWNLOAD_SECONDS = 120.0
-EXTRACT_RULES_VERSION = 1
+EXTRACT_RULES_VERSION = 2
 _SHA_OK = re.compile(r"[0-9a-f]{64}")
 _NAME_OK = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
@@ -275,7 +275,7 @@ def _fetch_dist(
     if cached is not None:
         return (
             FetchedDist(dist, version, "fetched", chosen.filename, expected, entry / "tree"),
-            [Gap("unparsed_file", dist, f"{rel}: {err}") for rel, err in cached],
+            _entry_gaps(dist, cached[0], cached[1]),
         )
     store.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=store) as tmp:
@@ -291,29 +291,41 @@ def _fetch_dist(
             return fd, [gap]
         staging = Path(tmp) / "entry"
         try:
-            unparsed = extract_wheel(wheel, staging / "tree")
+            skipped: list[tuple[str, str]] = []
+            unparsed = extract_wheel(wheel, staging / "tree", skipped)
         except WheelRejected as exc:
             fd, gap = _no_wheel(dist, version, f"wheel rejected: {exc}")
             return fd, [gap]
-        (staging / "gaps.json").write_text(json.dumps(unparsed))
+        (staging / "gaps.json").write_text(json.dumps({"unparsed": unparsed, "metadata_skipped": skipped}))
         (staging / "COMPLETE").write_text("ok\n")  # written last
         if entry.exists():
             shutil.rmtree(entry)
         staging.rename(entry)
     return (
         FetchedDist(dist, version, "fetched", chosen.filename, expected, entry / "tree"),
-        [Gap("unparsed_file", dist, f"{rel}: {err}") for rel, err in unparsed],
+        _entry_gaps(dist, unparsed, skipped),
     )
 
 
-def _vet_entry(entry: Path) -> list[list[str]] | None:
-    """Return the entry's recorded unparsed files if it is complete and clean, else None."""
+def _entry_gaps(dist: str, unparsed, skipped) -> list[Gap]:
+    gaps = [Gap("unparsed_file", dist, f"{rel}: {err}") for rel, err in unparsed]
+    for name, size_class in skipped:
+        gaps.append(Gap("metadata_skipped", dist, f"{name.rsplit('/', 1)[-1]}: over 1 MB cap ({size_class})"))
+    return gaps
+
+
+def _vet_entry(entry: Path) -> tuple[list[list[str]], list[list[str]]] | None:
+    """Return the entry's recorded (unparsed, metadata-skipped) files if it is complete and clean, else None."""
     try:
         if not (entry / "COMPLETE").is_file():
             return None
-        gaps = json.loads((entry / "gaps.json").read_text())
-        if not isinstance(gaps, list) or not all(isinstance(g, list) and len(g) == 2 for g in gaps):
+        recorded = json.loads((entry / "gaps.json").read_text())
+        if not isinstance(recorded, dict) or set(recorded) != {"unparsed", "metadata_skipped"}:
             return None
+        for key in ("unparsed", "metadata_skipped"):
+            lst = recorded[key]
+            if not isinstance(lst, list) or not all(isinstance(g, list) and len(g) == 2 for g in lst):
+                return None
         tree = entry / "tree"
         if not tree.is_dir() or tree.is_symlink():
             return None
@@ -324,9 +336,9 @@ def _vet_entry(entry: Path) -> list[list[str]] | None:
             for f in filenames:
                 if not stat.S_ISREG(os.lstat(os.path.join(dirpath, f)).st_mode):
                     return None
-                if not (f.endswith(".py") or f == "RECORD"):
+                if not (f.endswith(".py") or f in ("RECORD", "METADATA", "entry_points.txt")):
                     return None
-        return gaps
+        return recorded["unparsed"], recorded["metadata_skipped"]
     except (OSError, ValueError):
         return None
 

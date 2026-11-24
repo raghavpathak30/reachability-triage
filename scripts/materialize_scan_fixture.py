@@ -40,14 +40,29 @@ def build_wheel_zip(
     *,
     tag: str = "py3-none-any",
     sidecar: bool = True,
+    metadata_requires: tuple[str, ...] = (),
+    entry_points: dict[str, dict[str, str]] | None = None,
 ) -> Path:
-    """Write a deterministic wheel with a RECORD; returns its path."""
+    """Write a deterministic wheel with a RECORD; returns its path.
+
+    `metadata_requires` adds `Requires-Dist:` lines to METADATA; `entry_points`
+    ({group: {name: target}}) writes `<dist-info>/entry_points.txt`. With both left at
+    their defaults the bytes are identical to what this function always wrote.
+    """
     norm = dist.replace("-", "_")
     dist_info = f"{norm}-{version}.dist-info"
     members: dict[str, bytes] = {
         name: (data.encode() if isinstance(data, str) else data) for name, data in files.items()
     }
-    members[f"{dist_info}/METADATA"] = f"Metadata-Version: 2.1\nName: {dist}\nVersion: {version}\n".encode()
+    members[f"{dist_info}/METADATA"] = (
+        f"Metadata-Version: 2.1\nName: {dist}\nVersion: {version}\n"
+        + "".join(f"Requires-Dist: {req}\n" for req in metadata_requires)
+    ).encode()
+    if entry_points:
+        members[f"{dist_info}/entry_points.txt"] = "".join(
+            f"[{group}]\n" + "".join(f"{name} = {target}\n" for name, target in items.items()) + "\n"
+            for group, items in entry_points.items()
+        ).encode()
     members[f"{dist_info}/WHEEL"] = (
         f"Wheel-Version: 1.0\nGenerator: materialize_scan_fixture\nRoot-Is-Purelib: true\nTag: {tag}\n".encode()
     )
