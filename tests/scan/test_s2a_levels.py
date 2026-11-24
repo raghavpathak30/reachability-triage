@@ -225,3 +225,98 @@ def test_over_cap_metadata_is_skipped_and_finding_unchanged(tmp_path):
     assert res.closure_complete is True  # metadata_skipped is not a closure gap
     assert (f.reason_code, f.evidence_level) == (base.reason_code, base.evidence_level)
     assert f.evidence["depended_on_by"] is None and f.evidence["metadata_unavailable"] == "metadata_skipped"
+
+
+def _bridge_scan(tmp_path):
+    """app -> ybridge -> lib: only lib has an advisory; ybridge is the middle hop."""
+    return make_scan(
+        tmp_path,
+        app_files={"main.py": "from ybridge import run\n\n\ndef main():\n    return run(1)\n\n\nif __name__ == '__main__':\n    main()\n"},
+        pins={"lib": "1.0", "ybridge": "1.0"},
+        wheels={("lib", "1.0"): lib_files(LIB_OLD), ("lib", "2.0"): lib_files(LIB_NEW),
+                ("ybridge", "1.0"): {"ybridge/__init__.py": "from lib.core import f\n\n\ndef run(x):\n    return f(x)\n"}},
+        advisories=[advisory("GHSA-aaaa-bbbb-cccc", "lib")],
+    )
+
+
+def test_path_through_module_outside_closure_is_not_demoted(tmp_path, monkeypatch):
+    s = _bridge_scan(tmp_path)
+    base = _run(s).findings[0]
+    assert base.verdict == "reachable" and base.evidence_level == "path_proven"
+    real = pl.compute_closure
+
+    def forced_miss(combined):
+        c = real(combined)
+        for m in [m for m in c.modules if m.startswith(("lib", "ybridge"))]:
+            del c.modules[m]  # Y (ybridge) and X (lib) both outside C(A)
+        return c
+
+    monkeypatch.setattr(pl, "compute_closure", forced_miss)
+    res = _run(s)
+    (f,) = res.findings
+    assert f.evidence_level == "path_proven" and f.verdict == "reachable"
+    assert [e.to_dict() for e in f.path] == [e.to_dict() for e in base.path]
+    assert res.stats["closure_path_mismatch"] >= 1
+
+
+def test_level3_message_names_a_module_in_closure(tmp_path):
+    app = "import lib\n\n\ndef main():\n    return 1\n\n\nif __name__ == '__main__':\n    main()\n"
+    s = _scan(tmp_path, {("lib", "1.0"): lib_files(LIB_OLD), ("lib", "2.0"): lib_files(LIB_NEW)}, app=app)
+    (f,) = _run(s).findings
+    assert (f.reason_code, f.evidence_level) == ("NO_PATH_FOUND", "module_imported_by_app")
+    assert "lib.core" not in f.evidence["target_modules_in_closure"]  # only the package `lib` is imported
+    assert "imports `lib`," in f.message and "imports `lib.core`" not in f.message
+
+
+def _scan_budget_scan(tmp_path):
+    app = "from lib.core import f\n\n\ndef helper():\n    return f(1)\n"  # edge exists, no entrypoint reaches it
+    return _scan(tmp_path, {("lib", "1.0"): lib_files(LIB_OLD), ("lib", "2.0"): lib_files(LIB_NEW)}, app=app)
+
+
+def test_scan_budget_with_targets_is_level3(tmp_path):
+    res = run_scan(*(lambda s: (s["app"], s["snapshot"], s["sha256"], LocalDirFetcher(s["wheels"])))(
+        _scan_budget_scan(tmp_path)), max_advisories=0)
+    (f,) = res.findings
+    assert f.reason_code == "SCAN_BUDGET" and f.targets and f.evidence_level == "module_imported_by_app"
+
+
+def test_scan_budget_without_targets_is_level4(tmp_path):
+    s = _scan_budget_scan(tmp_path)
+    res = run_scan(s["app"], s["snapshot"], s["sha256"], LocalDirFetcher(s["wheels"]), analysis_seconds=-1.0)
+    (f,) = res.findings
+    assert f.reason_code == "SCAN_BUDGET" and not f.targets and f.evidence_level == "no_target_symbol"
+
+
+def test_scan_budget_with_targets_but_no_module_in_closure_is_level4(tmp_path, monkeypatch):
+    real = pl.compute_closure
+
+    def forced_miss(combined):
+        c = real(combined)
+        for m in [m for m in c.modules if m.startswith("lib")]:
+            del c.modules[m]
+        return c
+
+    monkeypatch.setattr(pl, "compute_closure", forced_miss)
+    s = _scan_budget_scan(tmp_path)
+    res = run_scan(s["app"], s["snapshot"], s["sha256"], LocalDirFetcher(s["wheels"]), max_advisories=0)
+    (f,) = res.findings
+    assert f.reason_code == "SCAN_BUDGET" and f.targets and f.evidence_level == "no_target_symbol"
+    assert f.evidence["import_chain"] is None
+
+
+def test_bisection_dropped_dist_is_not_level2(tmp_path, monkeypatch):
+    from reachability.scan import combined as cmb
+
+    real = cmb.build_repo_index
+
+    def fake(root):
+        if (root / "lib").exists():
+            raise cmb.IndexBuildError("L1 failed")
+        return real(root)
+
+    monkeypatch.setattr(cmb, "build_repo_index", fake)
+    s = _scan(tmp_path, {("lib", "1.0"): lib_files(LIB_OLD), ("lib", "2.0"): lib_files(LIB_NEW)}, app=NOT_IMPORTED_APP)
+    res = _run(s)
+    (f,) = res.findings
+    assert any(g.kind == "dist_error" and g.dist == "lib" for g in res.gaps)
+    assert f.reason_code != "NOT_IMPORTED_BY_APP_CODE" and f.evidence_level == "no_target_symbol"

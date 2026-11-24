@@ -324,8 +324,9 @@ def _leveled(f: Finding, m: MatchResult, closure: Closure, cnt, indexed: set) ->
     allowed = ALLOWED_LEVELS[code]
     if len(allowed) == 1:
         level = next(iter(allowed)).value
-    else:  # SCAN_BUDGET: level 3 when T(adv) was built, else level 4
-        level = (EvidenceLevel.MODULE_IMPORTED_BY_APP if f.targets else EvidenceLevel.NO_TARGET_SYMBOL).value
+    else:  # SCAN_BUDGET: level 3 when T(adv) was built and the dist has a module in C(A), else level 4
+        built = bool(f.targets) and bool(closure.modules_of(dist))
+        level = (EvidenceLevel.MODULE_IMPORTED_BY_APP if built else EvidenceLevel.NO_TARGET_SYMBOL).value
     chain = closure.chain_to_dist(dist) if dist in indexed else None
     fields: dict[str, str] = {}
     if level == EvidenceLevel.MODULE_IMPORTED_BY_APP.value:
@@ -340,7 +341,15 @@ def _leveled(f: Finding, m: MatchResult, closure: Closure, cnt, indexed: set) ->
             target = f.partial_path[-1].callee
         else:
             target = f.targets[0].node_id if f.targets else ""
-        module = next((t.module for t in f.targets if t.node_id == target), target.split(":", 1)[0])
+        # the module named in the message must be in C(A): the target's module when it is, else the
+        # nearest module of the dist that the import chain reaches
+        target_module = next((t.module for t in f.targets if t.node_id == target), target.split(":", 1)[0])
+        if target_module in closure.modules:
+            module = target_module
+        elif chain:
+            module = chain[-1]["module"]
+        else:
+            module = target_module
         fields = {"target": target, "module": module}
         if code is ReasonCode.PATH_TO_UNCONFIRMED_TARGET:
             fields["path"] = format_path(f.partial_path or [])
@@ -393,11 +402,11 @@ def _analyse(matches, snapshot, fetched, fix_fetched, combined: CombinedIndex, c
     indexed = {o for o in origins.values() if o not in ("app", "?")}
     inbound: set[str] = set()  # dists with an edge from a module in C(A) into one of their modules
     for e in combined.index.edges + combined.link_edges:
-        caller_mod = e.caller_id.split(":", 1)[0]
-        if caller_mod in closure.modules:
-            owner = origins.get(e.callee_id.split(":", 1)[0])
-            if owner and owner not in ("app", "?"):
-                inbound.add(owner)
+        # Any edge into a dist from a module the dist does not own counts (the caller need not be in
+        # C(A)): a path app -> Y -> X with Y outside C(A) must not lose X to level 2.
+        owner = origins.get(e.callee_id.split(":", 1)[0])
+        if owner and owner not in ("app", "?") and origins.get(e.caller_id.split(":", 1)[0]) != owner:
+            inbound.add(owner)
     mismatch: set[str] = set()
     counts: dict[tuple, list] = {}
 
