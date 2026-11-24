@@ -10,7 +10,7 @@ from packaging.utils import canonicalize_name
 
 from reachability.scan.advisories import NO_FIX, MatchResult, Snapshot, build_report, load_snapshot
 from reachability.scan.closure import Closure, compute_closure, module_name_collisions
-from reachability.scan.combined import CombinedIndex, build_combined
+from reachability.scan.combined import CombinedIndex, build_combined, check_app_input
 from reachability.scan.distmeta import DistMeta, depended_on_by, dist_entry_points, read_dist_meta
 from reachability.scan.fixcommit import (
     Commit,
@@ -144,6 +144,7 @@ def run_scan(
     inventory = build_inventory(Path(root), member=member)
     report = build_report(inventory, snapshot)
     app_dir = Path(root) / (inventory.app_root or ".")
+    input_stats = check_app_input(app_dir)  # before any fetch (DECISIONS §32 item 6)
     gaps: list[Gap] = []
     scratch = tempfile.TemporaryDirectory(prefix="rscan-work-")
     try:
@@ -266,6 +267,7 @@ def run_scan(
         "fix_diffs_unavailable": dict(sorted(fix.store.unavailable.items())),
         "fix_hunks_attributed": fix.counters.get("hunks_attributed", 0),
         "fix_hunks_dropped": fix.counters.get("hunks_dropped", 0),
+        **input_stats,
         "closure_path_mismatch": stats_extra["closure_path_mismatch"],
         "metadata_malformed_lines": sum(mt.malformed for mt in metas.values()),
         "module_name_collisions": module_collisions,
