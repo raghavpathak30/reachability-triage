@@ -1,0 +1,2 @@
+mailguard==1.0.0
+dkimpy==1.1.8

@@ -1,0 +1,4 @@
+fastapi==0.115.6
+starlette==0.41.3
+uvicorn==0.32.1
+httptools==0.6.4

@@ -196,10 +196,6 @@ def _stage(outdir: Path, row: str, *, requirements: Path | str, wheels=(), recor
     if app.exists():
         shutil.rmtree(app)
     app.mkdir(parents=True)
-    if isinstance(requirements, Path):
-        shutil.copy(requirements, app / "requirements.txt")
-    else:
-        (app / "requirements.txt").write_text(requirements)
     src_app = app_dir or (EVAL_DIR / row / "app")
     for src in sorted(src_app.rglob("*.py.txt")):
         rel = src.relative_to(src_app)
@@ -210,8 +206,13 @@ def _stage(outdir: Path, row: str, *, requirements: Path | str, wheels=(), recor
     if wheel_out.exists():
         shutil.rmtree(wheel_out)
     wheel_out.mkdir(parents=True)
-    for dist, version, files, kwargs in wheels:
-        build_wheel_zip(dist, version, files, wheel_out, **kwargs)
+    built = [build_wheel_zip(dist, version, files, wheel_out, **kwargs) for dist, version, files, kwargs in wheels]
+    if isinstance(requirements, Path):
+        shutil.copy(requirements, app / "requirements.txt")
+    elif callable(requirements):
+        (app / "requirements.txt").write_text(requirements(built))
+    else:
+        (app / "requirements.txt").write_text(requirements)
     snapshot = outdir / SNAPSHOT_NAME
     with zipfile.ZipFile(snapshot, "w") as z:
         for rec in sorted(records, key=lambda p: p.name):
@@ -229,7 +230,140 @@ def materialize_e2(outdir: Path) -> dict[str, Path | str]:
     )
 
 
-ROWS = {"E2": materialize_e2}
+SYNTH_DIR = ADVISORY_DIR / "synthetic"
+
+
+def _synth(*numbers: int) -> list[Path]:
+    return [SYNTH_DIR / f"SYNTH-{n:04d}.json" for n in numbers]
+
+
+def materialize_e4(outdir: Path) -> dict[str, Path | str]:
+    """E4: vanna 0.5.5 stand-in, layout copied from the real vanna 0.5.5 wheel (package `vanna`, `vanna/base/base.py`
+    with `VannaBase.ask`); the record is the verbatim GHSA-7735-w2jp-gvg6 (no fixed version)."""
+    files = {
+        "vanna/__init__.py": "from vanna.base.base import VannaBase\n\n\ndef ask(question, visualize=True):\n"
+                             "    return VannaBase().ask(question, visualize)\n",
+        "vanna/base/__init__.py": "",
+        "vanna/base/base.py": "class VannaBase:\n    def ask(self, question, visualize=True):\n        return question\n",
+    }
+    return _stage(outdir, "E4", requirements=EVAL_DIR / "E4" / "requirements.txt",
+                  wheels=[("vanna", "0.5.5", files, {})],
+                  records=sorted((EVAL_DIR / "E4" / "advisories").glob("*.json")))
+
+
+def materialize_e4w(outdir: Path) -> dict[str, Path | str]:
+    """E4w: dkimpy 1.1.8 is sdist-only on PyPI, so the wheel directory holds no dkimpy wheel."""
+    return _stage(outdir, "E4w", requirements=EVAL_DIR / "E4w" / "requirements.txt", records=_synth(1))
+
+
+def materialize_t5(outdir: Path) -> dict[str, Path | str]:
+    """T5: `mailguard` is a synthetic dist that requires and imports dkimpy (sdist-only, no wheel)."""
+    files = {"mailguard/__init__.py": "import dkim\n\n\ndef check(message):\n    return dkim.verify(message)\n"}
+    return _stage(outdir, "T5", requirements=EVAL_DIR / "T5" / "requirements.txt",
+                  wheels=[("mailguard", "1.0.0", files, {"metadata_requires": ("dkimpy>=1.0",)})],
+                  records=_synth(1))
+
+
+def materialize_t1(outdir: Path) -> dict[str, Path | str]:
+    """T1: layouts copied from fastapi 0.115.6, starlette 0.41.3, uvicorn 0.32.1 (METADATA `Requires-Dist:
+    httptools>=0.6.3; extra == "standard"` and the `uvicorn = uvicorn.main:main` console script) and httptools 0.6.4."""
+    wheels = [
+        ("fastapi", "0.115.6", {"fastapi/__init__.py": "from starlette.applications import Starlette\n\n\nclass FastAPI(Starlette):\n    pass\n"},
+         {"metadata_requires": ("starlette>=0.40.0,<0.42.0",)}),
+        ("starlette", "0.41.3", {"starlette/__init__.py": "", "starlette/applications.py": "class Starlette:\n    pass\n"}, {}),
+        ("uvicorn", "0.32.1", {"uvicorn/__init__.py": "from uvicorn.main import main, run\n",
+                               "uvicorn/main.py": "def run(app):\n    return app\n\n\ndef main():\n    return run(None)\n"},
+         {"metadata_requires": ("click>=7.0", 'httptools>=0.6.3; extra == "standard"'),
+          "entry_points": {"console_scripts": {"uvicorn": "uvicorn.main:main"}}}),
+        ("httptools", "0.6.4", {"httptools/__init__.py": "", "httptools/parser/__init__.py": ""}, {}),
+    ]
+    return _stage(outdir, "T1", requirements=EVAL_DIR / "T1" / "requirements.txt", wheels=wheels, records=_synth(2))
+
+
+def materialize_t2(outdir: Path) -> dict[str, Path | str]:
+    """T2: tzdata 2024.2 layout (package `tzdata`, data packages `tzdata.zoneinfo.<Region>`), loaded by zoneinfo at run time."""
+    files = {"tzdata/__init__.py": "", "tzdata/zoneinfo/__init__.py": "", "tzdata/zoneinfo/America/__init__.py": ""}
+    return _stage(outdir, "T2", requirements=EVAL_DIR / "T2" / "requirements.txt",
+                  wheels=[("tzdata", "2024.2", files, {})], records=_synth(3))
+
+
+def materialize_t3(outdir: Path) -> dict[str, Path | str]:
+    """T3: SQLAlchemy 2.0.36 loads `sqlalchemy.dialects.<name>` from the URL string with importlib, and its
+    `dialects/postgresql/psycopg.py` imports psycopg inside a function; layout copied from the real 2.0.36 wheel."""
+    sqla = {
+        "sqlalchemy/__init__.py": "from sqlalchemy.engine import create_engine\n",
+        "sqlalchemy/engine/__init__.py": "from sqlalchemy.engine.create import create_engine\n",
+        "sqlalchemy/engine/create.py": (
+            "import importlib\n\n\ndef create_engine(url, **kw):\n"
+            "    name = url.split(\"://\")[0].replace(\"+\", \".\")\n"
+            "    return importlib.import_module(\"sqlalchemy.dialects.\" + name)\n"
+        ),
+        "sqlalchemy/dialects/__init__.py": "",
+        "sqlalchemy/dialects/postgresql/__init__.py": "",
+        "sqlalchemy/dialects/postgresql/psycopg.py": "def import_dbapi():\n    import psycopg\n\n    return psycopg\n",
+    }
+    return _stage(outdir, "T3", requirements=EVAL_DIR / "T3" / "requirements.txt",
+                  wheels=[("sqlalchemy", "2.0.36", sqla, {}), ("psycopg", "3.2.3", {"psycopg/__init__.py": ""}, {})],
+                  records=_synth(4))
+
+
+def materialize_t4(outdir: Path) -> dict[str, Path | str]:
+    """T4: Django 4.2.17 imports INSTALLED_APPS entries with import_module (django/apps/registry.py);
+    djangorestframework 3.15.2 has `rest_framework/__init__.py` and `apps.py`; layouts copied from those wheels."""
+    django = {
+        "django/__init__.py": "",
+        "django/conf/__init__.py": "settings = None\n",
+        "django/apps/__init__.py": "",
+        "django/apps/registry.py": "from importlib import import_module\n\n\ndef populate(app_names):\n"
+                                   "    return [import_module(name) for name in app_names]\n",
+    }
+    drf = {"rest_framework/__init__.py": "", "rest_framework/apps.py": "class RestFrameworkConfig:\n    name = 'rest_framework'\n"}
+    return _stage(outdir, "T4", requirements=EVAL_DIR / "T4" / "requirements.txt",
+                  wheels=[("django", "4.2.17", django, {}),
+                          ("djangorestframework", "3.15.2", drf, {"metadata_requires": ("django>=4.2",)})],
+                  records=_synth(5))
+
+
+def _e2_like(outdir: Path, row: str) -> dict[str, Path | str]:
+    return _stage(outdir, row, requirements=E1_DIR / "requirements.txt",
+                  wheels=[("langchain-openai", v, e1_wheel_files(v), {}) for v in ("1.1.13", "1.1.14")],
+                  records=sorted((E1_DIR / "advisories").glob("*.json")), app_dir=EVAL_DIR / "E2" / "app")
+
+
+def materialize_t6(outdir: Path) -> dict[str, Path | str]:
+    """T6: E2 plus one app module with a SyntaxError (`broken.py.txt`)."""
+    r = _e2_like(outdir, "T6")
+    shutil.copy(EVAL_DIR / "T6" / "app" / "broken.py.txt", Path(r["app"]) / "broken.py")
+    return r
+
+
+def materialize_t7(outdir: Path) -> dict[str, Path | str]:
+    """T7: E2 plus an app file that is a symlink (created here, never committed)."""
+    r = _e2_like(outdir, "T7")
+    (Path(r["app"]) / "linked.py").symlink_to("main.py")
+    return r
+
+
+def materialize_t9(outdir: Path) -> dict[str, Path | str]:
+    """T9: inventory row. click 8.1.7 stand-in (layout of click 8.1.7: `click/__init__.py`, `click/core.py`); the first
+    bogus `--hash` of click is rewritten to the stand-in wheel's sha256 in the materialised copy only."""
+    lock = (REPO_ROOT / "tests" / "fixtures" / "app_scan" / "lockfiles" / "T9" / "requirements.txt").read_text()
+
+    def requirements(built: list[Path]) -> str:
+        digest = hashlib.sha256(built[0].read_bytes()).hexdigest()
+        return lock.replace("a" * 64, digest, 1)
+
+    return _stage(outdir, "T9", requirements=requirements,
+                  wheels=[("click", "8.1.7", {"click/__init__.py": "from click.core import Command\n",
+                                              "click/core.py": "class Command:\n    pass\n"}, {})],
+                  records=[ADVISORY_DIR / "GHSA-4j2p-28q2-5m79.json", ADVISORY_DIR / "PYSEC-2026-3804.json"])
+
+
+ROWS = {
+    "E2": materialize_e2, "E4": materialize_e4, "E4w": materialize_e4w, "T1": materialize_t1,
+    "T2": materialize_t2, "T3": materialize_t3, "T4": materialize_t4, "T5": materialize_t5,
+    "T6": materialize_t6, "T7": materialize_t7, "T9": materialize_t9,
+}
 
 
 def main() -> int:

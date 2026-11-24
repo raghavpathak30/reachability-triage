@@ -1,0 +1,9 @@
+import mailguard
+
+
+def main():
+    return mailguard.check(b"")
+
+
+if __name__ == "__main__":
+    main()
