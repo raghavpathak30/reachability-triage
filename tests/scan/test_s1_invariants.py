@@ -162,11 +162,11 @@ def test_scenario_invariants(tmp_path, name):
         assert "not_reachable" not in out
     data = json.loads(outputs[0])
     assert set(data["summary"]["verdicts"]) == {"reachable", "reachable_only_from_tests", "unknown"}
-    assert data["import_closure_evaluated"] is False
+    assert data["import_closure_evaluated"] is True
     for f in res.findings:
         assert f.verdict in ("reachable", "reachable_only_from_tests", "unknown")
         if f.verdict == "unknown":
-            assert f.evidence_level is None
+            assert f.evidence_level in {lv.value for lv in ALLOWED_LEVELS[ReasonCode(f.reason_code)]}  # §32 item 2
             assert f.path is None
             assert f.reason_code in {c.value for c in S1_EMITTED}
             code = ReasonCode(f.reason_code)
@@ -178,7 +178,7 @@ def test_scenario_invariants(tmp_path, name):
             assert f.path[-1].callee in {t.node_id for t in f.targets}
             final = [t for t in f.targets if t.node_id == f.path[-1].callee]
             assert final and all(t.confidence == "high" and t.in_fix_commit is True for t in final)
-    assert all(g.kind in {"no_wheel", "unparsed_file", "skipped_symlink", "budget", "collision", "dist_error", "excluded_dir", "link_error", "fix_commit_unavailable"} for g in res.gaps)
+    assert all(g.kind in {"no_wheel", "unparsed_file", "skipped_symlink", "budget", "collision", "dist_error", "excluded_dir", "link_error", "fix_commit_unavailable", "unreadable_path", "unresolved_relative_import", "metadata_skipped"} for g in res.gaps)
 
 
 def test_no_banned_text_in_scan_sources():

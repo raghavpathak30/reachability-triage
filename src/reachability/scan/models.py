@@ -5,12 +5,28 @@ from typing import Any
 
 @dataclass(frozen=True)
 class Gap:
-    kind: str  # no_wheel, unparsed_file, skipped_symlink, budget, collision, dist_error, excluded_dir, unreadable_path, link_error, fix_commit_unavailable
+    # closure kinds (CLOSURE_GAP_KINDS): no_wheel, budget, unparsed_file, skipped_symlink, unreadable_path,
+    # excluded_dir, collision, dist_error, unresolved_relative_import
+    # other kinds: link_error, fix_commit_unavailable, metadata_skipped
+    kind: str
     dist: str | None
     detail: str
 
     def to_dict(self) -> dict[str, Any]:
         return {"kind": self.kind, "dist": self.dist, "detail": self.detail}
+
+
+CLOSURE_GAP_KINDS = frozenset(
+    {
+        "no_wheel", "budget", "unparsed_file", "skipped_symlink", "unreadable_path",
+        "excluded_dir", "collision", "dist_error", "unresolved_relative_import",
+    }
+)
+
+
+def closure_gaps(gaps: "list[Gap]") -> int:
+    """The number of gaps that can hide an import (DECISIONS §32 item 1)."""
+    return sum(1 for g in gaps if g.kind in CLOSURE_GAP_KINDS)
 
 
 @dataclass(frozen=True)
@@ -70,6 +86,8 @@ class Finding:
     targets: list[Target] = field(default_factory=list)
     targets_truncated: bool = False
     detail: str | None = None
+    evidence: dict[str, Any] | None = None
+    message: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -86,6 +104,8 @@ class Finding:
             "targets": [t.to_dict() for t in self.targets],
             "targets_truncated": self.targets_truncated,
             "detail": self.detail,
+            "evidence": self.evidence,
+            "message": self.message,
         }
 
 
@@ -121,6 +141,7 @@ class ScanResult:
     findings: list[Finding]
     gaps: list[Gap]
     closure_complete: bool
+    closure_gaps: int
     stats: dict[str, Any]
     timings: dict[str, float]
     notes: list[str] = field(default_factory=list)

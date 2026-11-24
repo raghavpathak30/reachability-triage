@@ -31,7 +31,7 @@ def test_black_shaped_changed_but_unnamed_is_unknown_with_partial_path(tmp_path)
     f = res.findings[0]
     assert f.verdict == "unknown"
     assert f.reason_code == "PATH_TO_UNCONFIRMED_TARGET"
-    assert f.evidence_level is None
+    assert f.evidence_level == "module_imported_by_app"  # §32 item 2
     assert f.path is None and f.partial_path
     assert f.partial_path[-1].callee == "lib.core:f"
     assert "do not claim the vulnerable function is reached" in f.detail

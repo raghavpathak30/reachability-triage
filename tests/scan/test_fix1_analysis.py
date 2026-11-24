@@ -43,7 +43,7 @@ def test_f1_exact_lookup_raising_for_one_advisory_others_analysed(tmp_path, monk
     res = _run(_setup(tmp_path, _advs(3)))
     by_id = {f.advisory_id: f for f in res.findings}
     bad = by_id["GHSA-aaaa-bbbb-0001"]
-    assert bad.verdict == "unknown" and bad.evidence_level is None and bad.reason_code == "NO_CANDIDATE"
+    assert bad.verdict == "unknown" and bad.evidence_level == "no_target_symbol" and bad.reason_code == "NO_CANDIDATE"  # §32 item 2: NO_CANDIDATE is level 4
     assert "RuntimeError" in bad.detail
     assert bad.detail == "analysis failed: RuntimeError during exact lookup"
     assert bad.targets  # failure after target building keeps the targets
@@ -93,11 +93,11 @@ def test_f1_shared_context_failure_is_one_gap_not_a_crash(tmp_path, monkeypatch)
     monkeypatch.setattr(pl, "make_context", boom)
     res = _run(_setup(tmp_path, _advs(3)))
     assert [f.verdict for f in res.findings] == ["unknown"] * 3
-    assert all(f.evidence_level is None and f.reason_code == "NO_CANDIDATE" for f in res.findings)
+    assert all(f.evidence_level == "no_target_symbol" and f.reason_code == "NO_CANDIDATE" for f in res.findings)
     ctx_gaps = [g for g in res.gaps if g.kind == "dist_error" and "RuntimeError" in g.detail]
     assert len(ctx_gaps) == 1 and res.closure_complete is False
     assert "RuntimeError" in render_json(res)
-    assert "gaps: 1" in render_text(res)
+    assert "closure incomplete: 1 gaps (see --format json)" in render_text(res)  # §32 item 1 closure line
 
 
 def test_g5_cli_unexpected_error_exits_2_one_stripped_line(tmp_path, monkeypatch, capsys):
@@ -145,7 +145,7 @@ def test_g1_cut_advisories_had_no_targets_built_and_built_ones_get_exact_lookup(
     assert len(looked_up) == 1 and looked_up[0] > 0
     for i in ("0001", "0002"):
         f = by_id[f"GHSA-aaaa-bbbb-{i}"]
-        assert f.reason_code == "SCAN_BUDGET" and f.verdict == "unknown" and f.evidence_level is None
+        assert f.reason_code == "SCAN_BUDGET" and f.verdict == "unknown" and f.evidence_level == "no_target_symbol"  # §32 item 2: SCAN_BUDGET without T(adv) is level 4
         assert "analysis time cap" in f.detail
         assert f.targets == []  # cut advisories never had targets built
 
@@ -174,7 +174,7 @@ def test_f4_fix_wheel_cut_by_fetch_budget_is_scan_budget(tmp_path, monkeypatch):
     monkeypatch.setattr(pl, "FetchBudget", lambda clock: real(max_dists=1, clock=clock))
     res = _run(_setup(tmp_path, _advs(2)))
     for f in res.findings:
-        assert f.reason_code == "SCAN_BUDGET" and f.verdict == "unknown" and f.evidence_level is None
+        assert f.reason_code == "SCAN_BUDGET" and f.verdict == "unknown" and f.evidence_level == "no_target_symbol"  # §32 item 2: no T(adv) built, level 4
         assert "lib==2.0" in f.detail and "cap" in f.detail
     assert any(g.kind == "budget" and "lib==2.0" in g.detail for g in res.gaps)
     assert not any(f.reason_code == "NO_WHEEL_FOR_FIX" for f in res.findings)

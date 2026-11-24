@@ -35,7 +35,7 @@ def test_app_calls_class_never_path_proven_to_class_node(tmp_path):
     s = _scan(tmp_path)
     res = run_scan(s["app"], s["snapshot"], s["sha256"], LocalDirFetcher(s["wheels"]))
     (f,) = res.findings
-    assert f.evidence_level is None and f.verdict == "unknown"
+    assert f.evidence_level == "no_target_symbol" and f.verdict == "unknown"
     assert all(not t.node_id.endswith(":C") for t in f.targets)
 
 

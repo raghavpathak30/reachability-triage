@@ -56,7 +56,7 @@ def lib_files(core=LIB_OLD, extra=None, pkg="lib"):
 
 
 def make_scan(tmp_path, *, app_files, pins, wheels=None, advisories=(), snapshot_name="osv-pypi-2026-11-12.zip",
-              fix_diffs=None):
+              fix_diffs=None, wheel_meta=None):
     """pins: {dist: version}; wheels: {(dist, version): files dict}; returns paths + snapshot sha."""
     app = tmp_path / "app"
     app.mkdir(parents=True, exist_ok=True)
@@ -68,7 +68,7 @@ def make_scan(tmp_path, *, app_files, pins, wheels=None, advisories=(), snapshot
     wheel_dir = tmp_path / "wheels"
     wheel_dir.mkdir(exist_ok=True)
     for (dist, version), files in (wheels or {}).items():
-        mat.build_wheel_zip(dist, version, files, wheel_dir)
+        mat.build_wheel_zip(dist, version, files, wheel_dir, **(wheel_meta or {}).get((dist, version), {}))
     fix_diffs = dict(fix_diffs or {})
     if any(f"/commit/{SHA}" in json.dumps(a.get("references", [])) for a in advisories):
         fix_diffs.setdefault(FIX_KEY, LIB_F_DIFF)

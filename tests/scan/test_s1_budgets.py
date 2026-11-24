@@ -31,7 +31,7 @@ def test_201st_advisory_is_scan_budget_and_named(tmp_path):
     by_id = {f.advisory_id: f for f in res.findings}
     assert len(res.findings) == 201
     assert by_id["GHSA-aaaa-bbbb-0200"].reason_code == "SCAN_BUDGET"
-    assert by_id["GHSA-aaaa-bbbb-0200"].evidence_level is None
+    assert by_id["GHSA-aaaa-bbbb-0200"].evidence_level == "module_imported_by_app"  # §32 item 2: SCAN_BUDGET with T(adv) built is level 3
     assert "advisory cap" in by_id["GHSA-aaaa-bbbb-0200"].detail
     assert all(f.reason_code != "SCAN_BUDGET" for i, f in by_id.items() if i != "GHSA-aaaa-bbbb-0200")
 

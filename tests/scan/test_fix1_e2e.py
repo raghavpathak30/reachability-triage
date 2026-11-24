@@ -131,7 +131,7 @@ def test_wheel_dir_with_uv_lock_row_uses_lock_url_basename_and_lock_hash(tmp_pat
     assert any("sha256 mismatch" in g["detail"] for g in d["gaps"])
 
 
-LOW_APP = "def main(obj):\n    return obj.f()\n\n\nif __name__ == '__main__':\n    main(None)\n"
+LOW_APP = "import lib.core  # the app imports the dist, so it is not level 2 (§32 item 2)\n\n\ndef main(obj):\n    return obj.f()\n\n\nif __name__ == '__main__':\n    main(None)\n"
 
 
 def test_partial_path_through_run_scan_for_engine_unknown_with_path(tmp_path):
@@ -144,7 +144,7 @@ def test_partial_path_through_run_scan_for_engine_unknown_with_path(tmp_path):
     )
     res = _run(s)
     f = res.findings[0]
-    assert f.verdict == "unknown" and f.reason_code == "LOW_CONFIDENCE_PATH" and f.evidence_level is None
+    assert f.verdict == "unknown" and f.reason_code == "LOW_CONFIDENCE_PATH" and f.evidence_level == "module_imported_by_app"
     assert f.path is None and f.partial_path
     assert f.partial_path[0].file == "app/main.py"
     assert "not_reachable" not in json.dumps(f.to_dict())

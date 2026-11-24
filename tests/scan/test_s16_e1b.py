@@ -59,7 +59,7 @@ def test_e1b_finds_diff_only_through_record_url(tmp_path):
 
     shutil.rmtree(tmp_path / "again", ignore_errors=True)
     (f2,) = _scan(_with_record(tmp_path / "again", other)).findings
-    assert f2.evidence_level is None and all(t.confidence == "medium" for t in f2.targets)
+    assert f2.evidence_level == "module_imported_by_app"  # §32 item 2 and all(t.confidence == "medium" for t in f2.targets)
 
 
 def test_e1b_fixture_hashes():

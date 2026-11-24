@@ -184,12 +184,61 @@ def materialize_e1b(outdir: Path) -> dict[str, Path | str]:
     return {"app": app, "wheels": wheels, "snapshot": snapshot, "sha256": sha}
 
 
+EVAL_DIR = REPO_ROOT / "tests" / "fixtures" / "app_scan" / "eval"
+ADVISORY_DIR = REPO_ROOT / "tests" / "fixtures" / "app_scan" / "advisories"
+
+
+def _stage(outdir: Path, row: str, *, requirements: Path | str, wheels=(), records=(), app_dir: Path | None = None,
+           wheel_dir: bool = True) -> dict[str, Path | str]:
+    """Common layout: OUTDIR/app (from `<row>/app/*.py.txt` + requirements), OUTDIR/wheels, a snapshot zip."""
+    outdir = Path(outdir)
+    app = outdir / "app"
+    if app.exists():
+        shutil.rmtree(app)
+    app.mkdir(parents=True)
+    if isinstance(requirements, Path):
+        shutil.copy(requirements, app / "requirements.txt")
+    else:
+        (app / "requirements.txt").write_text(requirements)
+    src_app = app_dir or (EVAL_DIR / row / "app")
+    for src in sorted(src_app.rglob("*.py.txt")):
+        rel = src.relative_to(src_app)
+        dest = app / rel.with_name(rel.name[: -len(".txt")])
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(src, dest)
+    wheel_out = outdir / "wheels"
+    if wheel_out.exists():
+        shutil.rmtree(wheel_out)
+    wheel_out.mkdir(parents=True)
+    for dist, version, files, kwargs in wheels:
+        build_wheel_zip(dist, version, files, wheel_out, **kwargs)
+    snapshot = outdir / SNAPSHOT_NAME
+    with zipfile.ZipFile(snapshot, "w") as z:
+        for rec in sorted(records, key=lambda p: p.name):
+            z.writestr(rec.name, rec.read_bytes())
+    sha = hashlib.sha256(snapshot.read_bytes()).hexdigest()
+    return {"app": app, "wheels": wheel_out, "snapshot": snapshot, "sha256": sha}
+
+
+def materialize_e2(outdir: Path) -> dict[str, Path | str]:
+    """E2: E1's record and stand-in wheels (layout copied from langchain-openai 1.1.13 / 1.1.14); the app never imports it."""
+    return _stage(
+        outdir, "E2", requirements=E1_DIR / "requirements.txt",
+        wheels=[("langchain-openai", v, e1_wheel_files(v), {}) for v in ("1.1.13", "1.1.14")],
+        records=sorted((E1_DIR / "advisories").glob("*.json")),
+    )
+
+
+ROWS = {"E2": materialize_e2}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("outdir")
-    parser.add_argument("--fixture", choices=["E1", "E1b"], default="E1")
+    parser.add_argument("--fixture", choices=["E1", "E1b", *ROWS], default="E1")
     args = parser.parse_args()
-    result = (materialize_e1b if args.fixture == "E1b" else materialize_e1)(Path(args.outdir))
+    fn = {"E1": materialize_e1, "E1b": materialize_e1b, **ROWS}[args.fixture]
+    result = fn(Path(args.outdir))
     sys.stdout.write(
         f"app: {result['app']}\nwheels: {result['wheels']}\nsnapshot: {result['snapshot']}\nsha256: {result['sha256']}\n"
     )

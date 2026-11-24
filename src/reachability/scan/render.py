@@ -6,10 +6,6 @@ from reachability.scan.reasons import ReasonCode
 from reachability.scan.textsafe import strip_control, strip_control_line
 
 SCHEMA_VERSION = "0"
-CLOSURE_LINE = (
-    "Import closure was not evaluated: only path_proven findings carry an evidence level; "
-    "every unknown finding has none."
-)
 
 
 def _clean(value: Any) -> Any:
@@ -37,8 +33,9 @@ def to_json_dict(result: ScanResult) -> dict[str, Any]:
         "snapshot": {"date": result.snapshot_date, "sha256": result.snapshot_sha256},
         "target_env": result.target_env,
         "app_root": result.app_root,
-        "import_closure_evaluated": False,
+        "import_closure_evaluated": True,
         "closure_complete": result.closure_complete,
+        "closure_gaps": result.closure_gaps,
         "lead": result.lead,
         "inventory": {"lockfile": result.lockfile, "hint": result.hint, "packages": result.packages},
         "malicious": result.malicious,
@@ -77,6 +74,11 @@ def render_text(result: ScanResult) -> str:
         for e in f["path"]:
             out.append(f"  {e['file']}:{e['lineno']} {e['caller']} -> {e['callee']}")
         out.append(f"  fix: upgrade {f['dist']} {f['version']} -> {f['fixed_in']}")
+    levels = d["summary"]["evidence"]
+    if levels:
+        out.append("evidence levels:")
+        for level in sorted(levels):
+            out.append(f"  {level}: {levels[level]}")
     unknown = [f for f in d["findings"] if f["verdict"] == "unknown"]
     out.append(f"unknown: {len(unknown)}")
     counts: dict[str, int] = {}
@@ -90,8 +92,9 @@ def render_text(result: ScanResult) -> str:
     budget_gaps = [g for g in d["gaps"] if g["kind"] == "budget"]
     if budget_gaps:
         out.append("fetch budget reached; not fetched: " + ", ".join(str(g["dist"]) for g in budget_gaps))
-    if d["gaps"]:
-        out.append(f"gaps: {len(d['gaps'])} (closure incomplete; see --format json)")
-    out.append(CLOSURE_LINE)
+    if d["closure_complete"]:
+        out.append("closure complete")
+    else:
+        out.append(f"closure incomplete: {d['closure_gaps']} gaps (see --format json)")
     return "\n".join(strip_control_line(line) for line in out) + "\n"
 

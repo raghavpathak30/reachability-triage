@@ -36,8 +36,7 @@ class EvidenceLevel(str, Enum):
 _IMPORTED = EvidenceLevel.MODULE_IMPORTED_BY_APP
 _NO_SYMBOL = EvidenceLevel.NO_TARGET_SYMBOL
 
-# Spec section 2.5: which evidence levels a code is allowed at (S2a assigns levels;
-# S1 emits no level for any unknown finding).
+# Spec section 2.5: which evidence levels a code is allowed at (S2a assigns the level of every finding).
 ALLOWED_LEVELS: dict[ReasonCode, frozenset[EvidenceLevel]] = {
     ReasonCode.NOT_IMPORTED_BY_APP_CODE: frozenset({EvidenceLevel.PACKAGE_INSTALLED_NOT_IMPORTED}),
     ReasonCode.NO_PATH_FOUND: frozenset({_IMPORTED}),
@@ -55,8 +54,8 @@ ALLOWED_LEVELS: dict[ReasonCode, frozenset[EvidenceLevel]] = {
     ReasonCode.PATH_TO_UNCONFIRMED_TARGET: frozenset({_IMPORTED}),
 }
 
-# Codes S1 can produce (the other registry codes are S2a's).
-S1_EMITTED = frozenset(ReasonCode) - {ReasonCode.NOT_IMPORTED_BY_APP_CODE, ReasonCode.DEPENDENCY_PIN_FIX}
+# Codes the scan emits (DEPENDENCY_PIN_FIX is S2b's).
+S1_EMITTED = frozenset(ReasonCode) - {ReasonCode.DEPENDENCY_PIN_FIX}
 
 # Aggregation over one advisory's targets: first match wins.
 REASON_PRIORITY = (
@@ -90,3 +89,66 @@ def aggregate_reasons(codes: list[ReasonCode]) -> ReasonCode:
         if code in codes:
             return code
     return ReasonCode.NO_PATH_FOUND
+
+
+# One sentence per reason code (PHASE_APP_SCAN §2.5 as amended by DECISIONS §32 item 4).
+TEMPLATES: dict[ReasonCode, str] = {
+    ReasonCode.NOT_IMPORTED_BY_APP_CODE: (
+        "Your code does not import `{dist}`. The server that runs your app, a plugin, or a setting that "
+        "names it as a string (for example a database URL) can still load it, so we cannot rule out "
+        "that it runs."
+    ),
+    ReasonCode.NO_PATH_FOUND: (
+        "Your app imports `{module}`, but we found no call path to `{target}`. Frameworks often call such "
+        "code for you (for example when you read `request.form`), which we cannot see."
+    ),
+    ReasonCode.LOW_CONFIDENCE_PATH: "A path to `{target}` exists only through calls we could not resolve.",
+    ReasonCode.OPAQUE_CALL: "Code on the way to `{target}` makes a call whose target is computed at runtime.",
+    ReasonCode.NAME_ESCAPE: "`{target}` is passed around by name, so it may be called indirectly.",
+    ReasonCode.NO_APP_ENTRYPOINTS: (
+        "We found no start points in your app (no `__main__`, routes, CLI or console scripts)."
+    ),
+    ReasonCode.NO_FIX_VERSION: "The advisory lists no fixed version, so we cannot tell which function it is about.",
+    ReasonCode.NO_WHEEL_FOR_FIX: "The fixed version has no wheel to compare against.",
+    ReasonCode.NATIVE_ONLY_CHANGE: "The fix changed only compiled or non-Python files.",
+    ReasonCode.DEPENDENCY_PIN_FIX: "The fix only changed a dependency requirement, not code.",
+    ReasonCode.NO_CANDIDATE: "Neither the advisory text nor the fix points to a Python function.",
+    ReasonCode.NO_WHEEL: "`{dist}=={version}` has no wheel; we never build source packages.",
+    ReasonCode.SCAN_BUDGET: "The scan hit its time or size budget before finishing this advisory.",
+    ReasonCode.PATH_TO_UNCONFIRMED_TARGET: (
+        "Your code calls `{target}`, but the advisory does not both name it and change it in the fix, "
+        "so we do not claim the vulnerable function is reached: `{path}`."
+    ),
+}
+
+# path_proven (no reason code): by target confidence, named, changed.
+PATH_PROVEN_TEMPLATES: dict[str, str] = {
+    "high": "Your code calls `{target}`, which the advisory names and the fix changed: `{path}`.",
+    "named": "Your code calls `{target}`, which the advisory names (the fix did not change it): `{path}`.",
+    "changed": (
+        "Your code calls `{target}`, which the fix changed; the advisory does not name it, "
+        "so it may not be the vulnerable function: `{path}`."
+    ),
+}
+
+INCOMPLETE_CLOSURE_SENTENCE = (
+    " Some packages or files could not be analysed (see gaps), so an import may have been missed."
+)
+
+
+def _fill(template: str, fields: dict[str, str]) -> str:
+    from reachability.scan.textsafe import strip_control
+
+    return template.format(**{k: strip_control(str(v)) for k, v in fields.items()})
+
+
+def render_message(code: ReasonCode, *, closure_complete: bool = True, **fields: str) -> str:
+    """The registry sentence for `code`, placeholders filled with control-stripped values."""
+    text = _fill(TEMPLATES[code], fields)
+    if code is ReasonCode.NOT_IMPORTED_BY_APP_CODE and not closure_complete:
+        text += INCOMPLETE_CLOSURE_SENTENCE
+    return text
+
+
+def render_proven_message(kind: str, **fields: str) -> str:
+    return _fill(PATH_PROVEN_TEMPLATES[kind], fields)

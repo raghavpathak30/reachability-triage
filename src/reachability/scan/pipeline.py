@@ -1,4 +1,6 @@
+import dataclasses
 import statistics
+import string
 import tempfile
 import time
 from collections.abc import Callable
@@ -7,7 +9,9 @@ from pathlib import Path
 from packaging.utils import canonicalize_name
 
 from reachability.scan.advisories import NO_FIX, MatchResult, Snapshot, build_report, load_snapshot
+from reachability.scan.closure import Closure, compute_closure, module_name_collisions
 from reachability.scan.combined import CombinedIndex, build_combined
+from reachability.scan.distmeta import DistMeta, depended_on_by, dist_entry_points, read_dist_meta
 from reachability.scan.fixcommit import (
     Commit,
     DiffFetcher,
@@ -22,9 +26,16 @@ from reachability.scan.fixcommit import (
 from reachability.scan.fetch import Fetcher, FetchBudget, LocalDirFetcher, fetch_dist, fetch_dists
 from reachability.scan.inventory import TARGET_ENV, Status, build_inventory
 from reachability.scan.lock_wheels import read_lock_wheels
-from reachability.scan.models import FetchedDist, Finding, Gap, ScanResult, Target
+from reachability.scan.models import FetchedDist, Finding, Gap, ScanResult, Target, closure_gaps
 from reachability.scan.query import QueryContext, derive_reason, exact_lookup, format_path, make_context, unconfirmed_lookup
-from reachability.scan.reasons import EvidenceLevel, ReasonCode
+from reachability.scan.reasons import (
+    ALLOWED_LEVELS,
+    EvidenceLevel,
+    TEMPLATES,
+    ReasonCode,
+    render_message,
+    render_proven_message,
+)
 from reachability.scan.targets import (
     diff_symbols,
     named_names,
@@ -105,9 +116,13 @@ def _unknown(identity, m: MatchResult, code: ReasonCode, *, targets=None, detail
 
 def _proven(identity, m: MatchResult, hit, targets, truncated=False) -> Finding:
     advisory_id, aliases = identity
+    t = hit.target
+    kind = "high" if t.confidence == "high" else ("named" if t.named else "changed")
     return Finding(
         advisory_id, aliases, m.dist, m.version, m.fixed_in, hit.verdict,
         EvidenceLevel.PATH_PROVEN.value, None, hit.path, None, targets, truncated, None,
+        {"start_point": hit.path[0].caller, "target": t.to_dict()},
+        render_proven_message(kind, target=t.node_id, path=format_path(hit.path)),
     )
 
 
@@ -187,11 +202,20 @@ def run_scan(
         gaps.extend(combined.gaps)
         combine_seconds = clock() - t_comb
         try:
+            closure = compute_closure(combined)
+            gaps.extend(closure.gaps)
+            metas = {
+                d: read_dist_meta(fd.root)
+                for (d, _v), fd in sorted(fetched.dists.items())
+                if fd.status == "fetched" and fd.root
+            }
+            skipped_meta = {g.dist for g in fetched.gaps if g.kind == "metadata_skipped"}
             findings, stats_extra, targets_seconds, query_seconds = _analyse(
                 report.findings, snapshot, fetched, fix_fetched, combined, clock,
-                analysis_start, analysis_seconds, max_advisories, fix,
+                analysis_start, analysis_seconds, max_advisories, fix, closure, metas, skipped_meta,
             )
             gaps.extend(stats_extra.pop("gaps"))
+            module_collisions = module_name_collisions(combined)
             combined_modules = len(combined.index.report.modules)
             combined_edges = len(combined.index.edges)
             link_counts = dict(combined.link_counts)
@@ -242,10 +266,15 @@ def run_scan(
         "fix_diffs_unavailable": dict(sorted(fix.store.unavailable.items())),
         "fix_hunks_attributed": fix.counters.get("hunks_attributed", 0),
         "fix_hunks_dropped": fix.counters.get("hunks_dropped", 0),
+        "closure_path_mismatch": stats_extra["closure_path_mismatch"],
+        "metadata_malformed_lines": sum(mt.malformed for mt in metas.values()),
+        "module_name_collisions": module_collisions,
         "queries": stats_extra["queries"],
         "query_seconds_median": statistics.median(qs) if qs else 0.0,
         "query_seconds_max": max(qs) if qs else 0.0,
     }
+    n_closure_gaps = closure_gaps(gaps)
+    findings = [_finalize_level2(f, n_closure_gaps) for f in findings]
     return ScanResult(
         snapshot_date=snapshot.date.isoformat(),
         snapshot_sha256=snapshot.sha256,
@@ -258,7 +287,8 @@ def run_scan(
         malicious=malicious,
         findings=findings,
         gaps=gaps,
-        closure_complete=not gaps,
+        closure_complete=n_closure_gaps == 0,
+        closure_gaps=n_closure_gaps,
         stats=stats,
         timings={
             "fetch_seconds": fetch_seconds,
@@ -273,6 +303,62 @@ def run_scan(
     )
 
 
+def _finalize_level2(f: Finding, n_gaps: int) -> Finding:
+    """Level-2 evidence and message carry the scan's final closure_complete / closure_gaps."""
+    if f.reason_code != ReasonCode.NOT_IMPORTED_BY_APP_CODE.value or f.evidence is None:
+        return f
+    evidence = {"closure_complete": n_gaps == 0, "closure_gaps": n_gaps, **{
+        k: v for k, v in f.evidence.items() if k not in ("closure_complete", "closure_gaps")}}
+    message = render_message(ReasonCode.NOT_IMPORTED_BY_APP_CODE, closure_complete=n_gaps == 0, dist=f.dist)
+    return dataclasses.replace(f, evidence=evidence, message=message)
+
+
+def _leveled(f: Finding, m: MatchResult, closure: Closure, cnt, indexed: set) -> Finding:
+    """Assign the evidence level, evidence object and message of an unknown that has none yet."""
+    if f.evidence_level is not None:
+        return f
+    code = ReasonCode(f.reason_code)
+    dist = canonicalize_name(f.dist)
+    allowed = ALLOWED_LEVELS[code]
+    if len(allowed) == 1:
+        level = next(iter(allowed)).value
+    else:  # SCAN_BUDGET: level 3 when T(adv) was built, else level 4
+        level = (EvidenceLevel.MODULE_IMPORTED_BY_APP if f.targets else EvidenceLevel.NO_TARGET_SYMBOL).value
+    chain = closure.chain_to_dist(dist) if dist in indexed else None
+    fields: dict[str, str] = {}
+    if level == EvidenceLevel.MODULE_IMPORTED_BY_APP.value:
+        in_closure = sorted({t.module for t in f.targets if t.module in closure.modules})
+        evidence = {
+            "import_chain": chain,
+            "target_modules_in_closure": in_closure,
+            "engine_reason_code": f.reason_code,
+            "partial_path": None if f.partial_path is None else [e.to_dict() for e in f.partial_path],
+        }
+        if f.partial_path:
+            target = f.partial_path[-1].callee
+        else:
+            target = f.targets[0].node_id if f.targets else ""
+        module = next((t.module for t in f.targets if t.node_id == target), target.split(":", 1)[0])
+        fields = {"target": target, "module": module}
+        if code is ReasonCode.PATH_TO_UNCONFIRMED_TARGET:
+            fields["path"] = format_path(f.partial_path or [])
+    else:
+        evidence = {
+            "why": f.reason_code,
+            "named_count": cnt[0] if cnt else None,
+            "changed_count": cnt[1] if cnt else None,
+            "import_chain": chain,
+        }
+        fields = {"dist": f.dist, "version": f.version}
+    return dataclasses.replace(
+        f, evidence_level=level, evidence=evidence, message=_render(code, fields))
+
+
+def _render(code: ReasonCode, fields: dict[str, str]) -> str:
+    names = {n for _, n, _, _ in string.Formatter().parse(TEMPLATES[code]) if n}
+    return render_message(code, **{k: v for k, v in fields.items() if k in names})
+
+
 def _wheel_status(entry, fetched) -> str:
     if entry.status is Status.MARKER_SKIPPED:
         return "marker_skipped"
@@ -283,7 +369,8 @@ def _wheel_status(entry, fetched) -> str:
 
 
 def _analyse(matches, snapshot, fetched, fix_fetched, combined: CombinedIndex, clock,
-             analysis_start, analysis_seconds, max_advisories, fix: FixContext):
+             analysis_start, analysis_seconds, max_advisories, fix: FixContext,
+             closure: Closure, metas: dict[str, DistMeta], skipped_meta: set):
     gaps: list[Gap] = []
     t_targets = clock()
 
@@ -301,6 +388,40 @@ def _analyse(matches, snapshot, fetched, fix_fetched, combined: CombinedIndex, c
         ctx_failure = type(exc).__name__
         origins = {}
         gaps.append(Gap("dist_error", None, f"shared analysis context: {ctx_failure}"))
+    indexed = {o for o in origins.values() if o not in ("app", "?")}
+    inbound: set[str] = set()  # dists with an edge from a module in C(A) into one of their modules
+    for e in combined.index.edges + combined.link_edges:
+        caller_mod = e.caller_id.split(":", 1)[0]
+        if caller_mod in closure.modules:
+            owner = origins.get(e.callee_id.split(":", 1)[0])
+            if owner and owner not in ("app", "?"):
+                inbound.add(owner)
+    mismatch: set[str] = set()
+    counts: dict[tuple, list] = {}
+
+    def level2_evidence(dist):
+        own_skipped = dist in skipped_meta
+        evidence = {"closure_complete": True, "closure_gaps": 0}
+        if own_skipped:
+            evidence.update(depended_on_by=None, dist_entry_points=None, metadata_unavailable="metadata_skipped")
+        else:
+            dep = depended_on_by(dist, metas)
+            evidence.update(depended_on_by=dep, dist_entry_points=dist_entry_points(dist, dep, metas))
+        others = sorted(d for d in skipped_meta if d != dist)
+        if others:
+            evidence["metadata_unavailable_for"] = others
+        return evidence
+
+    def is_level2(m):
+        dist = canonicalize_name(m.dist)
+        fd = fetched.dists.get((dist, m.version))
+        if fd is None or fd.status != "fetched" or dist not in indexed or closure.modules_of(dist):
+            return False
+        if dist in inbound:
+            mismatch.add(dist)
+            return False
+        return True
+
     installed_cache: dict[str, object] = {}
     fixed_cache: dict[tuple[str, str], tuple[object, Path] | None] = {}
     diff_failed: set[tuple[str, str]] = set()
@@ -336,6 +457,15 @@ def _analyse(matches, snapshot, fetched, fix_fetched, combined: CombinedIndex, c
         installed = installed_cache[dist]
         if installed is None:
             return done(m, identity, ReasonCode.NO_CANDIDATE)
+        ckey = (identity[0], dist, m.version)
+        try:
+            adv_text = "\n".join(
+                f"{r.summary}\n{r.details}" for r in (snapshot.records.get(i) for i in m.ids) if r is not None)
+            named_set = named_names(adv_text)
+            counts[ckey] = [sum(1 for k, s in installed.defs.items()
+                                if s.kind.name != "CLASS" and named_set.matches(k[0], k[1])), None]
+        except Exception:
+            counts[ckey] = [None, None]
         fkey = (dist, m.fixed_in)
         if fkey not in fixed_cache:
             ffd = fix_fetched[fkey]
@@ -363,6 +493,7 @@ def _analyse(matches, snapshot, fetched, fix_fetched, combined: CombinedIndex, c
                         f"not analysed: analysis time cap reached ({analysis_seconds:.0f} s)")
         try:
             diff = diff_symbols(installed, fixed[0])
+            counts[ckey][1] = sum(1 for _k, kind in diff.changes if kind in ("changed", "removed"))
             text = "\n".join(
                 f"{r.summary}\n{r.details}" for r in (snapshot.records.get(i) for i in m.ids) if r is not None
             )
@@ -400,6 +531,14 @@ def _analyse(matches, snapshot, fetched, fix_fetched, combined: CombinedIndex, c
         identity = _advisory_identity(snapshot, m.ids)
         size = len(per)
         try:
+            if is_level2(m):
+                f2 = _unknown(identity, m, ReasonCode.NOT_IMPORTED_BY_APP_CODE)
+                f2 = dataclasses.replace(
+                    f2, evidence_level=EvidenceLevel.PACKAGE_INSTALLED_NOT_IMPORTED.value,
+                    evidence=level2_evidence(canonicalize_name(m.dist)),
+                    message=render_message(ReasonCode.NOT_IMPORTED_BY_APP_CODE, dist=m.dist))
+                per.append((m, identity, [], False, f2))
+                continue
             step(m, identity)
         except Exception as exc:
             del per[size:]
@@ -458,9 +597,13 @@ def _analyse(matches, snapshot, fetched, fix_fetched, combined: CombinedIndex, c
         else:
             results[i] = _unknown(identity, m, res.code, targets=targets, detail=res.detail,
                                   partial=res.partial_path, truncated=truncated)
-    findings = [results[i] for i in range(len(per))]
+    findings = []
+    for i in range(len(per)):
+        m, identity = per[i][0], per[i][1]
+        findings.append(_leveled(results[i], m, closure, counts.get((identity[0], canonicalize_name(m.dist), m.version)),
+                                 indexed))
     query_seconds = clock() - t_query
     qn = ctx.queries if ctx else 0
     ql = ctx.query_seconds if ctx else []
-    return findings, {"gaps": gaps, "queries": qn, "query_seconds_list": ql,
+    return findings, {"gaps": gaps, "closure_path_mismatch": len(mismatch), "queries": qn, "query_seconds_list": ql,
                               "batch_setup_seconds": ctx.setup_seconds if ctx else 0.0}, targets_seconds, query_seconds
