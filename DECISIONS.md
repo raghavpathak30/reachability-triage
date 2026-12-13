@@ -1824,3 +1824,22 @@ Recorded before any S2b code and before the open-webui run. Items 1-5 are not ed
    a. As stated in the S2b brief: the fsspec finding lists `tokenizers` with the chain `tokenizers` → `huggingface-hub` → `fsspec`; the other 8 level-2 findings have empty lists; 2 `path_proven` with the same final callees; no `evidence_level` changes.
    b. Prediction from the §33 data, made before any S2b code: the brief's lists in (a) will not hold in full, because §33's table looked only at *budget-cut* dists and item 2 also counts `no_wheel` dists. `torch` and `ctranslate2` are `no_wheel`, are imported from C(A), and have direct uv.lock edges to the advisories' dists. Under item 2 as written the fsspec finding lists `tokenizers` (chain as above) and `torch` (`torch` → `fsspec`); both setuptools findings list `ctranslate2` (`ctranslate2` → `setuptools`) and `torch` (`torch` → `setuptools`); the 2 anthropic and 4 oauthlib findings have empty lists (`kubernetes` and `requests-oauthlib` lead to oauthlib but are not imported from C(A)). The rule is not narrowed to fit (a): those wheels were not seen either.
    c. `NO_CANDIDATE` → `DEPENDENCY_PIN_FIX`: 0, because the §33 run has no `NO_CANDIDATE` finding. The code is therefore proven by tests only, not by this run.
+
+### Results
+
+Run 13 Dec 2026 on HEAD `d7122bc` (the S2b code; later commits touch docs only), same snapshot, app commit and command as §33, warm wheel cache, `--format json`, no `--member`, nothing tuned. Exit 0, wall 139.8 s, peak RSS 835,568 KB. Outputs, the diff script, its output and `SHA256SUMS`: `~/reachability-research/s2b-2026-12-13/`. Compared with the §33 re-baseline JSON by `scripts/diff_findings.py`, which compares every finding field by field and fails on any change items 1-2 do not allow; it passed.
+
+- **What changed.** The same 141 findings in the same order; 9 differ, all level 2. The new field `evidence.possible_unseen_importers` is on all 9, and 3 messages gained the extra sentence. Evidence level changes 0, verdict changes 0, reason code changes 0; `not_reachable` 0. The two `path_proven` findings are identical, with final callees `anyio._core._subprocesses:open_process` and `jwt.api_jwk:PyJWK.__init__`. Outside the findings, the three transient filelock HTTP 503 gaps of the §33 cold run are gone; `closure_gaps` is still 166.
+- **Level-2 findings.**
+
+  | finding | dist | `possible_unseen_importers` |
+  |---|---|---|
+  | GHSA-27vj-qcqg-25rc | fsspec 2025.3.0 | `tokenizers` → `huggingface-hub` → `fsspec`; `torch` → `fsspec` |
+  | GHSA-h35f-9h28-mq5c, GHSA-xmj3-9gf7-h52w | setuptools 81.0.0 | `ctranslate2` → `setuptools`; `torch` → `setuptools` |
+  | GHSA-q5f5-3gjm-7mfm, GHSA-w828-4qhx-vxx3 | anthropic 0.86.0 | empty |
+  | GHSA-3jp2-3mrg-2vxc, GHSA-7984-qgvg-3j9c, GHSA-hj66-6f7g-4r5v, GHSA-xpv3-w29h-x7cv | oauthlib 3.3.1 | empty |
+
+- **Against the expectations in item 5.** (a), the brief's list, holds for fsspec's `tokenizers` chain, the anthropic and oauthlib findings, `path_proven` and the evidence levels. It does not hold for the two setuptools findings, which are not empty, and fsspec also lists `torch`. (b), the prediction, holds in full. So 3 of the 9 level-2 findings sit behind a dist the scan did not see, not the 1 of 9 that §33 reports: §33 counted budget-cut dists only, and `torch` and `ctranslate2` are `no_wheel`. Fetch order cannot help with those two, because the lockfile lists no wheel for the target environment.
+- **DEPENDENCY_PIN_FIX.** `NO_CANDIDATE` → `DEPENDENCY_PIN_FIX`: 0, as in (c), because neither run has a `NO_CANDIDATE` finding. The code is exercised by `tests/scan/test_s2b_pin_fix.py` only and has not been seen on a real advisory.
+- **Limit 4(a) on this run.** It does not affect the empty lists: the only dists with a gap that lead to oauthlib in uv.lock are `kubernetes` and `requests-oauthlib`, whose import names match their dist names, and none leads to anthropic.
+- **Tests.** `tests/scan/test_s2b_pin_fix.py` and `tests/scan/test_s2b_unseen_importers.py`, 36 tests, no network. Full `pytest`: 1545 passed, 7 skipped (1509 passed, 7 skipped before S2b). `scripts/run_eval_suite.py`: 30/30.

@@ -45,8 +45,8 @@ section, DEMO.md browser walkthrough, `DECISIONS.md` §20; plan
 not do is listed in the web UI bullet of NOT BUILT above. The web container
 resolves `api` once at nginx startup, so restart `web` after recreating `api`. The CI
 `web` job has run and passed on GitHub.
-Also not built (app scan): the registry code `DEPENDENCY_PIN_FIX` is never emitted
-(`src/reachability/scan/reasons.py`); per-dist cached indexes (S2b); the §4
+Also not built (app scan): per-dist cached indexes; a closure-first fetch order; a
+dependency graph for requirements.txt or Poetry inputs; the §4
 eval corpus and a `scan-eval` CI job (S3: no workflow in `.github/workflows/`
 runs a scan); S4's product shell (no `pyproject.toml` or console script — the
 CLI runs as `PYTHONPATH=src python -m reachability.cli scan`; no `db update`,
@@ -94,15 +94,26 @@ imports in `match` cases and `except*` handlers, which L1 does not walk, are add
 by `_extra_imports` (`closure.py:74`). An indexed dist with no module in C(A) and no
 inbound edge from C(A) is level 2 `package_installed_not_imported` /
 `NOT_IMPORTED_BY_APP_CODE`, decided before any fix or query work
-(`is_level2`, `pipeline.py:432`, applied at `pipeline.py:551`; the closure is computed at `pipeline.py:206`); levels 3 and 4 are assigned in `_leveled`
-(`pipeline.py:318`); `closure_complete` counts only the gap kinds in
+(`is_level2`, `pipeline.py:447`, applied at `pipeline.py:572`; the closure is computed at `pipeline.py:209`); levels 3 and 4 are assigned in `_leveled`
+(`pipeline.py:324`); `closure_complete` counts only the gap kinds in
 `CLOSURE_GAP_KINDS` (`models.py:19`). Level-2 evidence reads installed METADATA
 and `entry_points.txt` (`distmeta.py:50`, wheel extraction rules version 2,
 `fetch.py:29`). Messages come from `TEMPLATES` (`reasons.py:95`). The app input is
 capped at 20,000 files, 200 MB of `.py` and depth 32 before any fetch
-(`combined.py:32-41`, `pipeline.py:147`). Gate: miniature-lane rows E2, E4, E4w,
+(`combined.py:32-41`, `pipeline.py:148`). Gate: miniature-lane rows E2, E4, E4w,
 T1-T7, T9 (`tests/scan/test_s2a_rows.py`); the real-wheel lane and the open-webui
 re-run are separate, and the level-2 reading can hide the would-be reason code.
+
+App scan unit S2b (`DECISIONS.md` §34) is built: a finding with no targets whose fix
+changed only `Requires-Dist` gets `DEPENDENCY_PIN_FIX` instead of `NO_CANDIDATE`
+(`pipeline.py:549`, `requires_changed` in `src/reachability/scan/distmeta.py`), and every
+level-2 finding carries `possible_unseen_importers` (`src/reachability/scan/unseen.py`):
+dists the scan could not analyse that C(A) imports and that depend on the advisory's dist
+in the uv.lock graph (`Inventory.dependency_graph`), each with its chain. It is `null` with
+`dependency_graph: "unavailable"` when the input is not a uv.lock. An unfetched dist is
+matched by import name = dist name only, so `pillow`/`PIL` is missed and an empty list
+does not prove there is no unseen importer. No open-webui finding has
+`DEPENDENCY_PIN_FIX`; only tests exercise it.
 
 Live LLM API integration and content-hash caching, previously listed
 here, are now built — see the Phase 5 paragraph below and
