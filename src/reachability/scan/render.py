@@ -2,7 +2,7 @@ import json
 from typing import Any
 
 from reachability.scan.models import ScanResult
-from reachability.scan.rank import ranked
+from reachability.scan.rank import group_counts, ranked
 from reachability.scan.reasons import ReasonCode
 from reachability.scan.textsafe import strip_control, strip_control_line
 
@@ -64,6 +64,9 @@ def render_text(result: ScanResult) -> str:
         f"{s['reachable']} reachable, {s['reachable_only_from_tests']} reachable only from tests, "
         f"{s['unknown']} unknown"
     )
+    out.append(f"advisories as of {d['snapshot']['date']}")
+    for label, count in group_counts(d["findings"]):
+        out.append(f"{label}: {count}")
     if d["malicious"]:
         out.append("malicious packages:")
         for m in d["malicious"]:
