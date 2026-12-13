@@ -1,0 +1,492 @@
+{
+ "E1": {
+  "findings": [
+   {
+    "advisory_id": "GHSA-r7w7-9xr2-qq2r",
+    "verdict": "unknown",
+    "evidence_level": "module_imported_by_app",
+    "reason_code": "PATH_TO_UNCONFIRMED_TARGET",
+    "final_callee": null,
+    "targets": {
+     "langchain_openai.chat_models.base:_url_to_size": [
+      "medium",
+      true,
+      false
+     ]
+    }
+   }
+  ],
+  "closure_complete": true,
+  "gap_kinds": []
+ },
+ "E1b": {
+  "findings": [
+   {
+    "advisory_id": "GHSA-3w57-8xmc-8v26",
+    "verdict": "reachable",
+    "evidence_level": "path_proven",
+    "reason_code": null,
+    "final_callee": "anyio._core._subprocesses:open_process",
+    "targets": {
+     "anyio._core._subprocesses:open_process": [
+      "high",
+      true,
+      true
+     ],
+     "anyio._backends._asyncio:AsyncIOBackend.open_process": [
+      "medium",
+      false,
+      false
+     ],
+     "anyio._backends._asyncio:CancelScope._deliver_cancellation": [
+      "medium",
+      false,
+      false
+     ],
+     "anyio._backends._asyncio:CapacityLimiter._notify_next_waiter": [
+      "medium",
+      false,
+      false
+     ],
+     "anyio._backends._asyncio:CapacityLimiter.acquire_on_behalf_of": [
+      "medium",
+      false,
+      false
+     ],
+     "anyio._backends._asyncio:CapacityLimiter.total_tokens@2046": [
+      "medium",
+      false,
+      false
+     ],
+     "anyio._backends._asyncio:Process.aclose": [
+      "medium",
+      false,
+      false
+     ],
+     "anyio._backends._asyncio:Process.wait": [
+      "medium",
+      false,
+      false
+     ],
+     "anyio._backends._asyncio:SocketStream.receive": [
+      "medium",
+      false,
+      false
+     ],
+     "anyio._backends._asyncio:StreamReaderWrapper.receive": [
+      "medium",
+      false,
+      false
+     ],
+     "anyio._backends._asyncio:TestRunner.run_test": [
+      "medium",
+      false,
+      false
+     ],
+     "anyio._backends._asyncio:UNIXSocketStream.receive": [
+      "medium",
+      false,
+      false
+     ],
+     "anyio._backends._trio:CapacityLimiter.acquire_nowait": [
+      "medium",
+      false,
+      false
+     ],
+     "anyio._backends._trio:CapacityLimiter.acquire_on_behalf_of_nowait": [
+      "medium",
+      false,
+      false
+     ],
+     "anyio._backends._trio:ReceiveStreamWrapper.receive": [
+      "medium",
+      false,
+      false
+     ],
+     "anyio._backends._trio:SocketStream.receive": [
+      "medium",
+      false,
+      false
+     ],
+     "anyio._core._sockets:getaddrinfo": [
+      "medium",
+      false,
+      false
+     ],
+     "anyio._core._synchronization:CapacityLimiterAdapter.total_tokens@684": [
+      "medium",
+      false,
+      false
+     ],
+     "anyio.abc._streams:ByteReceiveStream.receive": [
+      "medium",
+      false,
+      false
+     ],
+     "anyio.streams.buffered:BufferedByteReceiveStream.receive": [
+      "medium",
+      false,
+      false
+     ]
+    }
+   }
+  ],
+  "closure_complete": true,
+  "gap_kinds": []
+ },
+ "E1r": {
+  "findings": [
+   {
+    "advisory_id": "GHSA-r7w7-9xr2-qq2r",
+    "verdict": "unknown",
+    "evidence_level": "module_imported_by_app",
+    "reason_code": "NO_PATH_FOUND",
+    "final_callee": null,
+    "targets": {
+     "langchain_openai.chat_models.base:_url_to_size": [
+      "medium",
+      true,
+      false
+     ]
+    }
+   }
+  ],
+  "closure_complete": true,
+  "gap_kinds": []
+ },
+ "E2": {
+  "findings": [
+   {
+    "advisory_id": "GHSA-r7w7-9xr2-qq2r",
+    "verdict": "unknown",
+    "evidence_level": "package_installed_not_imported",
+    "reason_code": "NOT_IMPORTED_BY_APP_CODE",
+    "final_callee": null,
+    "targets": {}
+   }
+  ],
+  "closure_complete": true,
+  "gap_kinds": []
+ },
+ "E3": {
+  "findings": [
+   {
+    "advisory_id": "GHSA-gmhf-gg8w-jw42",
+    "verdict": "unknown",
+    "evidence_level": "module_imported_by_app",
+    "reason_code": "NO_PATH_FOUND",
+    "final_callee": null,
+    "targets": {
+     "signxml.util:Namespace.__getattr__": [
+      "medium",
+      false,
+      false
+     ],
+     "signxml.verifier:XMLVerifier._verify_reference": [
+      "medium",
+      false,
+      false
+     ],
+     "signxml.verifier:XMLVerifier._verify_signature_with_pubkey": [
+      "medium",
+      false,
+      false
+     ],
+     "signxml.verifier:XMLVerifier.verify": [
+      "medium",
+      false,
+      false
+     ]
+    }
+   }
+  ],
+  "closure_complete": true,
+  "gap_kinds": []
+ },
+ "E3r": {
+  "findings": [
+   {
+    "advisory_id": "GHSA-gmhf-gg8w-jw42",
+    "verdict": "unknown",
+    "evidence_level": "module_imported_by_app",
+    "reason_code": "LOW_CONFIDENCE_PATH",
+    "final_callee": null,
+    "targets": {
+     "signxml.util:Namespace.__getattr__": [
+      "medium",
+      false,
+      false
+     ],
+     "signxml.verifier:XMLVerifier._verify_reference": [
+      "medium",
+      false,
+      false
+     ],
+     "signxml.verifier:XMLVerifier._verify_signature_with_pubkey": [
+      "medium",
+      false,
+      false
+     ],
+     "signxml.verifier:XMLVerifier.verify": [
+      "medium",
+      false,
+      false
+     ]
+    }
+   }
+  ],
+  "closure_complete": true,
+  "gap_kinds": []
+ },
+ "E4": {
+  "findings": [
+   {
+    "advisory_id": "GHSA-7735-w2jp-gvg6",
+    "verdict": "unknown",
+    "evidence_level": "no_target_symbol",
+    "reason_code": "NO_FIX_VERSION",
+    "final_callee": null,
+    "targets": {}
+   }
+  ],
+  "closure_complete": true,
+  "gap_kinds": []
+ },
+ "E4w": {
+  "findings": [
+   {
+    "advisory_id": "SYNTH-0001",
+    "verdict": "unknown",
+    "evidence_level": "no_target_symbol",
+    "reason_code": "NO_WHEEL",
+    "final_callee": null,
+    "targets": {}
+   }
+  ],
+  "closure_complete": false,
+  "gap_kinds": [
+   "no_wheel"
+  ]
+ },
+ "E5": {
+  "findings": [
+   {
+    "advisory_id": "GHSA-qg2p-9jwr-mmqf",
+    "verdict": "unknown",
+    "evidence_level": "module_imported_by_app",
+    "reason_code": "NAME_ESCAPE",
+    "final_callee": null,
+    "targets": {
+     "django.contrib.auth.hashers:check_password": [
+      "medium",
+      false,
+      false
+     ],
+     "django.core.files.storage.base:Storage.save": [
+      "medium",
+      false,
+      false
+     ],
+     "django.core.files.utils:validate_file_name": [
+      "medium",
+      false,
+      false
+     ],
+     "django.utils.html:Urlizer.trim_punctuation": [
+      "medium",
+      false,
+      true
+     ],
+     "django.utils.translation.trans_real:get_supported_language_variant": [
+      "medium",
+      false,
+      false
+     ],
+     "django.utils.translation.trans_real:parse_accept_lang_header": [
+      "medium",
+      false,
+      false
+     ]
+    }
+   }
+  ],
+  "closure_complete": true,
+  "gap_kinds": []
+ },
+ "E6": {
+  "findings": [
+   {
+    "advisory_id": "GHSA-wqp7-x3pw-xc5r",
+    "verdict": "unknown",
+    "evidence_level": "module_imported_by_app",
+    "reason_code": "NAME_ESCAPE",
+    "final_callee": null,
+    "targets": {
+     "starlette.endpoints:HTTPEndpoint.dispatch": [
+      "medium",
+      false,
+      false
+     ],
+     "starlette.responses:FileResponse.__init__": [
+      "medium",
+      false,
+      false
+     ],
+     "starlette.staticfiles:StaticFiles.lookup_path": [
+      "medium",
+      true,
+      false
+     ]
+    }
+   }
+  ],
+  "closure_complete": true,
+  "gap_kinds": []
+ },
+ "M1": {
+  "findings": [],
+  "closure_complete": false,
+  "gap_kinds": [
+   "no_wheel"
+  ]
+ },
+ "T1": {
+  "findings": [
+   {
+    "advisory_id": "SYNTH-0002",
+    "verdict": "unknown",
+    "evidence_level": "package_installed_not_imported",
+    "reason_code": "NOT_IMPORTED_BY_APP_CODE",
+    "final_callee": null,
+    "targets": {}
+   }
+  ],
+  "closure_complete": true,
+  "gap_kinds": []
+ },
+ "T2": {
+  "findings": [
+   {
+    "advisory_id": "SYNTH-0003",
+    "verdict": "unknown",
+    "evidence_level": "package_installed_not_imported",
+    "reason_code": "NOT_IMPORTED_BY_APP_CODE",
+    "final_callee": null,
+    "targets": {}
+   }
+  ],
+  "closure_complete": true,
+  "gap_kinds": []
+ },
+ "T3": {
+  "findings": [
+   {
+    "advisory_id": "SYNTH-0004",
+    "verdict": "unknown",
+    "evidence_level": "package_installed_not_imported",
+    "reason_code": "NOT_IMPORTED_BY_APP_CODE",
+    "final_callee": null,
+    "targets": {}
+   }
+  ],
+  "closure_complete": true,
+  "gap_kinds": []
+ },
+ "T4": {
+  "findings": [
+   {
+    "advisory_id": "SYNTH-0005",
+    "verdict": "unknown",
+    "evidence_level": "package_installed_not_imported",
+    "reason_code": "NOT_IMPORTED_BY_APP_CODE",
+    "final_callee": null,
+    "targets": {}
+   }
+  ],
+  "closure_complete": true,
+  "gap_kinds": []
+ },
+ "T5": {
+  "findings": [
+   {
+    "advisory_id": "SYNTH-0001",
+    "verdict": "unknown",
+    "evidence_level": "no_target_symbol",
+    "reason_code": "NO_WHEEL",
+    "final_callee": null,
+    "targets": {}
+   }
+  ],
+  "closure_complete": false,
+  "gap_kinds": [
+   "no_wheel"
+  ]
+ },
+ "T6": {
+  "findings": [
+   {
+    "advisory_id": "GHSA-r7w7-9xr2-qq2r",
+    "verdict": "unknown",
+    "evidence_level": "package_installed_not_imported",
+    "reason_code": "NOT_IMPORTED_BY_APP_CODE",
+    "final_callee": null,
+    "targets": {}
+   }
+  ],
+  "closure_complete": false,
+  "gap_kinds": [
+   "unparsed_file"
+  ]
+ },
+ "T7": {
+  "findings": [
+   {
+    "advisory_id": "GHSA-r7w7-9xr2-qq2r",
+    "verdict": "unknown",
+    "evidence_level": "package_installed_not_imported",
+    "reason_code": "NOT_IMPORTED_BY_APP_CODE",
+    "final_callee": null,
+    "targets": {}
+   }
+  ],
+  "closure_complete": false,
+  "gap_kinds": [
+   "skipped_symlink"
+  ]
+ },
+ "T8": {
+  "findings": [
+   {
+    "advisory_id": "GHSA-q34m-jh98-gwm2",
+    "verdict": "unknown",
+    "evidence_level": "module_imported_by_app",
+    "reason_code": "NO_PATH_FOUND",
+    "final_callee": null,
+    "targets": {
+     "werkzeug.formparser:MultiPartParser.parse": [
+      "medium",
+      false,
+      true
+     ],
+     "werkzeug.security:safe_join": [
+      "medium",
+      false,
+      false
+     ]
+    }
+   }
+  ],
+  "closure_complete": true,
+  "gap_kinds": []
+ },
+ "T9": {
+  "findings": [],
+  "closure_complete": true,
+  "gap_kinds": []
+ },
+ "T10": {
+  "findings": [],
+  "closure_complete": true,
+  "gap_kinds": []
+ }
+}

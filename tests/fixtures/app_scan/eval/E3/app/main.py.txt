@@ -1,0 +1,12 @@
+from lxml import etree
+from signxml import XMLSigner
+
+
+def main():
+    root = etree.fromstring("<invoice><total>10</total></invoice>")
+    with open("key.pem", "rb") as key, open("cert.pem", "rb") as cert:
+        return XMLSigner().sign(root, key=key.read(), cert=cert.read())
+
+
+if __name__ == "__main__":
+    main()

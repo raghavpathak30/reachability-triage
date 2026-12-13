@@ -1,0 +1,5 @@
+<owner>/<repo>/<sha>.diff files are the unmodified output of
+https://github.com/<owner>/<repo>/commit/<sha>.diff, fetched on 13 Dec 2026 for the commit URLs in the
+committed advisory records (DECISIONS §35 item 6; sha256 in ../eval/real_wheels.json). Licences:
+Django BSD-3-Clause, SignXML Apache-2.0, Werkzeug BSD-3-Clause (see ../standins/licenses/).
+lib_*.diff are synthetic.

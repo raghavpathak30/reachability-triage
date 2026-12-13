@@ -1,0 +1,15 @@
+{
+ "requires_dist": [
+  "python-dateutil",
+  "puremagic",
+  "dkimpy",
+  "cssutils; extra == \"html\"",
+  "lxml; extra == \"html\"",
+  "chardet; extra == \"html\"",
+  "requests; extra == \"html\"",
+  "premailer; extra == \"html\"",
+  "jinja2; extra == \"jinja\"",
+  "aiosmtplib; extra == \"async\""
+ ],
+ "entry_points": {}
+}

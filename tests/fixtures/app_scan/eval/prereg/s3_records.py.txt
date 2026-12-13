@@ -1,0 +1,71 @@
+"""S3 (DECISIONS §35): copy the not-yet-committed eval records byte for byte from the pinned OSV snapshot.
+
+    python3 -I s3_records.py.txt SNAPSHOT.zip tests/fixtures/app_scan
+
+Writes eval/{E3,E5,E6,T8}/advisories/<id>.json, every live member of the T10 groups into
+eval/T10/advisories/, and eval/records_manifest.json (sha256 of every committed record).
+T10 groups: the M rule of p3_t10_m.py.txt (non-withdrawn, non-malicious groups, union over id
+and aliases, with a member that affects jinja2 or werkzeug on PyPI).
+"""
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import sys
+import zipfile
+from pathlib import Path
+
+SNAP_NEW = "465c2bcd46e4e8f90b41d8d6e23f218394f82796c547f1fcf9db156948964faa"
+SNAP_OLD = "c7ea4e15b83912960fc5cbd42c6003dd630e422ec4dfbfc4ed19445573e1b08c"
+SINGLE = {"E3": "GHSA-gmhf-gg8w-jw42", "E5": "GHSA-qg2p-9jwr-mmqf", "E6": "GHSA-wqp7-x3pw-xc5r", "T8": "GHSA-q34m-jh98-gwm2"}
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def load_p3(here):
+    argv, sys.argv = sys.argv, ["p3", sys.argv[1]]  # p3 runs main() on import and prints M
+    try:
+        loader = importlib.machinery.SourceFileLoader("p3", str(here / "p3_t10_m.py.txt"))
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("p3", loader))
+        sys.dont_write_bytecode = True
+        loader.exec_module(mod)
+    finally:
+        sys.argv = argv
+    return mod
+
+
+def main():
+    snap, root = Path(sys.argv[1]), Path(sys.argv[2])
+    assert sha(snap.read_bytes()) == SNAP_NEW
+    p3 = load_p3(Path(__file__).resolve().parent)
+    recs = p3.load(snap)
+    live, members = p3.groups(recs)
+    t10 = sorted(k for gid in p3.m_for(live, members, {"jinja2", "werkzeug"}) for k in members[gid])
+    new = {f"eval/{row}/advisories/{i}.json": i for row, i in SINGLE.items()}
+    new.update({f"eval/T10/advisories/{i}.json": i for i in t10})
+    with zipfile.ZipFile(snap) as z:
+        for rel, i in new.items():
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_bytes(z.read(f"{i}.json"))
+        names = set(z.namelist())
+        manifest = {}
+        files = sorted([*root.glob("advisories/*.json"), *root.glob("advisories/synthetic/*.json"),
+                        *root.glob("eval/*/advisories/*.json")])
+        same = differ = 0
+        for f in files:
+            rel = f.relative_to(root).as_posix()
+            source = "synthetic" if "/synthetic/" in rel else SNAP_NEW if rel in new else SNAP_OLD
+            manifest[rel] = {"sha256": sha(f.read_bytes()), "source_snapshot_sha256": source}
+            if source == SNAP_OLD:
+                ok = f.name in names and z.read(f.name) == f.read_bytes()
+                same, differ = same + ok, differ + (not ok)
+                if not ok:
+                    print("differs from or missing in 465c2bcd:", rel)
+    (root / "eval" / "records_manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+    print(f"T10 records {len(t10)}; new records {len(new)}; manifest entries {len(manifest)}")
+    print(f"c7ea4e15 records: {same} byte-identical in 465c2bcd, {differ} not")
+
+
+main()

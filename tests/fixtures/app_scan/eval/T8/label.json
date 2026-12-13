@@ -1,0 +1,34 @@
+{
+ "id": "T8",
+ "advisories": {
+  "GHSA-q34m-jh98-gwm2": {
+   "verdict": [
+    "reachable",
+    "unknown"
+   ],
+   "evidence_level": [
+    "path_proven",
+    "module_imported_by_app"
+   ],
+   "true_symbols": [
+    "werkzeug.formparser:MultiPartParser.parse"
+   ]
+  }
+ },
+ "inventory": {
+  "flask": {
+   "version": "3.0.3",
+   "status": "pinned"
+  },
+  "werkzeug": {
+   "version": "3.0.5",
+   "status": "pinned"
+  }
+ },
+ "closure_complete": true,
+ "closure_gap_kinds": [],
+ "malicious": [],
+ "summary_lead": null,
+ "record_snapshot_sha256": "465c2bcd46e4e8f90b41d8d6e23f218394f82796c547f1fcf9db156948964faa",
+ "note": "property read: a Flask view reads request.form. No reason set in §4: any code the registry allows for the level."
+}

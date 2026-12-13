@@ -32,6 +32,7 @@ def test_materialize_e1(tmp_path):
 
 
 def test_wheels_differ_in_url_to_size():
-    assert mat.e1_wheel_files("1.1.13")["langchain_openai/chat_models/base.py"] != mat.e1_wheel_files("1.1.14")[
-        "langchain_openai/chat_models/base.py"
-    ]
+    name = "langchain_openai/chat_models/base.py"
+    old = mat.standin_wheel("langchain-openai", "1.1.13")[2][name]
+    new = mat.standin_wheel("langchain-openai", "1.1.14", base="1.1.13")[2][name]
+    assert old != new and "def _url_to_size(" in old and "def _url_to_size(" in new

@@ -3,10 +3,10 @@ import zipfile
 
 from tests.scan.s1_support import mat
 
-# sha256 of the two materialize_e1 wheels captured on main before any S2a change (step 0).
+# sha256 of the two materialize_e1 wheels, re-captured in S3 when they were cut from the real wheels (DECISIONS §35).
 E1_WHEEL_SHA256 = {
-    "langchain_openai-1.1.13-py3-none-any.whl": "4406c1c025feadb281189fb6c414952b2b7822e73108c176eb1edab87d76f1e1",
-    "langchain_openai-1.1.14-py3-none-any.whl": "1c4314f87ef62705d400bae3e272836042adfea90d37dba067eb2278f638b24c",
+    "langchain_openai-1.1.13-py3-none-any.whl": "2e7859cffe0ba3c0c76d2b999003335ed59f9ab3635b0ba9bc800658cad892af",
+    "langchain_openai-1.1.14-py3-none-any.whl": "4dc02865a86ecc599b6c3909a1e014dae8a354bd0dbe4e93be2314c9a2c59dbb",
 }
 
 

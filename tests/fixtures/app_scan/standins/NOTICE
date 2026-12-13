@@ -1,0 +1,9 @@
+Files here are cut from real PyPI wheels by scripts/build_scan_standins.py and are used only as test
+fixtures. Some modules are copied unchanged; others are modified: functions, classes, methods and
+docstrings that the fixture does not need are removed, and nothing is added. `wheel.json` holds the
+Requires-Dist lines and entry points of the real METADATA. The wheels and their sha256 are in
+../eval/real_wheels.json. Every file is named `.py.txt`, so nothing here can be imported.
+
+Sources: Django (BSD-3-Clause), emails (Apache-2.0), Flask (BSD-3-Clause), langchain-openai (MIT),
+signxml (Apache-2.0), Starlette (BSD-3-Clause), Werkzeug (BSD-3-Clause). The licence files of each
+wheel are in licenses/<dist>/.

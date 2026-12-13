@@ -1,0 +1,35 @@
+{
+ "id": "E3",
+ "advisories": {
+  "GHSA-gmhf-gg8w-jw42": {
+   "verdict": [
+    "unknown"
+   ],
+   "evidence_level": [
+    "module_imported_by_app"
+   ],
+   "reason_code": [
+    "NO_PATH_FOUND",
+    "LOW_CONFIDENCE_PATH",
+    "OPAQUE_CALL",
+    "NAME_ESCAPE",
+    "PATH_TO_UNCONFIRMED_TARGET"
+   ],
+   "true_symbols": [
+    "signxml.verifier:XMLVerifier.verify"
+   ]
+  }
+ },
+ "inventory": {
+  "signxml": {
+   "version": "4.0.3",
+   "status": "pinned"
+  }
+ },
+ "closure_complete": true,
+ "closure_gap_kinds": [],
+ "malicious": [],
+ "summary_lead": null,
+ "record_snapshot_sha256": "465c2bcd46e4e8f90b41d8d6e23f218394f82796c547f1fcf9db156948964faa",
+ "note": "the app only signs; the advisory is about verifying"
+}

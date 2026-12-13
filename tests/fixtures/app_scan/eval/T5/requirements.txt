@@ -1,2 +1,2 @@
-mailguard==1.0.0
+emails==1.1.3
 dkimpy==1.1.8

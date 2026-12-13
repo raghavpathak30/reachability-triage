@@ -1,0 +1,8 @@
+{
+ "requires_dist": [
+  "langchain-core<2.0.0,>=1.2.31",
+  "openai<3.0.0,>=2.26.0",
+  "tiktoken<1.0.0,>=0.7.0"
+ ],
+ "entry_points": {}
+}

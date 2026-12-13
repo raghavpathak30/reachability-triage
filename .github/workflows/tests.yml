@@ -60,6 +60,19 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python scripts/run_eval_suite.py
 
+  # App-scan eval, miniature lane (PHASE_APP_SCAN §4): stand-in wheels from the repo, no snapshot
+  # download. The script blocks and counts every connect and name lookup (G6), and exits non-zero
+  # if a hard gate fails. The real-wheel lane downloads pinned wheels and is run locally, not here.
+  scan-eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - run: python scripts/run_scan_eval.py --lane=miniature
+
   # Real lane: calls the live Groq API. workflow_dispatch-only -- never
   # runs on a normal push/PR, so it structurally cannot block one, and it
   # is not in the required-status-checks list either. Gated behind a

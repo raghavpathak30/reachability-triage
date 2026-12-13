@@ -1,0 +1,18 @@
+{
+ "requires_dist": [
+  "lxml<6,>=5.2.1",
+  "cryptography>=43",
+  "certifi>=2023.11.17",
+  "ruff; extra == \"tests\"",
+  "coverage; extra == \"tests\"",
+  "build; extra == \"tests\"",
+  "wheel; extra == \"tests\"",
+  "mypy; extra == \"tests\"",
+  "lxml-stubs; extra == \"tests\""
+ ],
+ "entry_points": {
+  "pyinstaller40": {
+   "hook-dirs": "signxml.__pyinstaller:get_hook_dirs"
+  }
+ }
+}

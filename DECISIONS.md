@@ -1843,3 +1843,181 @@ Run 13 Dec 2026 on HEAD `d7122bc` (the S2b code; later commits touch docs only),
 - **DEPENDENCY_PIN_FIX.** `NO_CANDIDATE` → `DEPENDENCY_PIN_FIX`: 0, as in (c), because neither run has a `NO_CANDIDATE` finding. The code is exercised by `tests/scan/test_s2b_pin_fix.py` only and has not been seen on a real advisory.
 - **Limit 4(a) on this run.** It does not affect the empty lists: the only dists with a gap that lead to oauthlib in uv.lock are `kubernetes` and `requests-oauthlib`, whose import names match their dist names, and none leads to anthropic.
 - **Tests.** `tests/scan/test_s2b_pin_fix.py` and `tests/scan/test_s2b_unseen_importers.py`, 36 tests, no network. Full `pytest`: 1545 passed, 7 skipped (1509 passed, 7 skipped before S2b). `scripts/run_eval_suite.py`: 30/30.
+
+## 35. App scan S3: eval records after the snapshot loss (13 Dec 2026)
+
+Approved by Raghav on 13 Dec 2026 and recorded before any A6 run on either lane. Items 1-7 are not edited after a run starts; the runs go in Results below. §1-§34 are not edited, except that item 5 replaces T5's synthetic dist named in §32 item 8. With this commit `agent_docs/PHASE_APP_SCAN.md` §4 is frozen: no amendment after any A6 run starts.
+
+1. **Committed records stay.** The records committed before S3 (`eval/E1`, `E1b`, `E4`, `advisories/`) stay byte for byte as copied from the lost snapshot `c7ea4e15b83912960fc5cbd42c6003dd630e422ec4dfbfc4ed19445573e1b08c`. Checked today: all 23 of them are byte-identical to the members of the same name in the current snapshot (`eval/prereg/s3_records.out.txt`), so the loss changes nothing for them.
+2. **New records.** The records §4 needs and the repo did not have come from `osv-pypi-2026-12-12.zip`, sha256 `465c2bcd46e4e8f90b41d8d6e23f218394f82796c547f1fcf9db156948964faa`, and are committed verbatim: GHSA-gmhf-gg8w-jw42 (E3, E3r), GHSA-qg2p-9jwr-mmqf (E5), GHSA-wqp7-x3pw-xc5r (E6), GHSA-q34m-jh98-gwm2 (T8), and T10's 50 records. Each new `advisories/` directory has a NOTICE naming that sha256. Command, from the repo root: `python3 -I tests/fixtures/app_scan/eval/prereg/s3_records.py.txt ~/osv-snapshots/osv-pypi-2026-12-12.zip tests/fixtures/app_scan`. It also writes `eval/records_manifest.json`: sha256 and source snapshot of every committed record, old, new and synthetic (82 files).
+3. **T10.** M recomputed on `465c2bcd…964faa` is **still 25** (jinja2 10, werkzeug 15, no shared group). Command: `python3 -I tests/fixtures/app_scan/eval/prereg/p3_t10_m.py.txt ~/osv-snapshots/osv-pypi-2026-12-12.zip`; output in `eval/prereg/s3_t10_m.out.txt`. T10's label keeps M = 25 and now names the snapshot. T10's committed records are every live member of those 25 groups; the same command on a zip of only these records also gives 25.
+4. **T8 `true_symbols`** = `werkzeug.formparser:MultiPartParser.parse`. Listed from the real Werkzeug 3.0.5 and 3.0.6 wheels with `python3 -I tests/fixtures/app_scan/eval/prereg/s3_t8_symbols.py.txt <3.0.5 wheel> <3.0.6 wheel>` (output beside it). The release changes two functions: `MultiPartParser.parse` and `werkzeug.security:safe_join`. `safe_join` is not form parsing (it belongs to another advisory). `werkzeug.sansio.multipart:MultipartDecoder.receive_data` got only a comment; its AST is identical, so it is not a changed function, and a path ending there would be a G3 failure.
+5. **Real-wheel lane pins.** Resolved 13 Dec 2026 from PyPI's JSON with the scanner's own wheel choice (`reachability.scan.wheel_select.choose_wheel`); machine-readable, with URLs, in `eval/real_wheels.json`. The lane downloads exactly these files from `files.pythonhosted.org` and checks the sha256; a missing pin or a wrong hash fails the run.
+
+   | dist | version | rows | wheel and sha256 |
+   |---|---|---|---|
+   | anyio | 4.14.0 | E1b | `anyio-4.14.0-py3-none-any.whl` `dd9b7a2a9799ed6552fde617b2c5df02b7fdd7d88392fc48101e51bae46164d9` |
+   | anyio | 4.14.2 | E1b | `anyio-4.14.2-py3-none-any.whl` `9f505dda5ac9f0c8309b5e8bd445a8c2bf7246f3ce950121e45ea15bc41d1494` |
+   | click | 8.1.7 | T9, T10 | `click-8.1.7-py3-none-any.whl` `ae74fb96c20a0277a1d615f1e4d73c8414f5a98db8b799a7931d1582f3390c28` |
+   | django | 4.2.13 | E5 | `Django-4.2.13-py3-none-any.whl` `a17fcba2aad3fc7d46fdb23215095dbbd64e6174bf4589171e732b18b07e426a` |
+   | django | 4.2.14 | E5 | `Django-4.2.14-py3-none-any.whl` `3ec32bc2c616ab02834b9cac93143a7dc1cdcd5b822d78ac95fc20a38c534240` |
+   | django | 4.2.17 | T4 | `Django-4.2.17-py3-none-any.whl` `3a93350214ba25f178d4045c0786c61573e7dbfa3c509b3551374f1e11ba8de0` |
+   | djangorestframework | 3.15.2 | T4 | `djangorestframework-3.15.2-py3-none-any.whl` `2b8871b062ba1aefc2de01f773875441a961fefbf79f5eed1e32b2f096944b20` |
+   | dkimpy | 1.1.8 | E4w, T5 | none: PyPI has only an sdist for this version |
+   | emails | 1.1.3 | T5 | `emails-1.1.3-py3-none-any.whl` `54e3fb6e93c0e687d94afd3e40d21994554e4eca85ea22239d715a72d5199f59` |
+   | fastapi | 0.115.6 | T1 | `fastapi-0.115.6-py3-none-any.whl` `e9240b29e36fa8f4bb7290316988e90c381e5092e0cbe84e7818cc3713bcf305` |
+   | flask | 3.0.3 | T8 | `flask-3.0.3-py3-none-any.whl` `34e815dfaa43340d1d15a5c3a02b8476004037eb4840b34910c6e21679d288f3` |
+   | httptools | 0.6.4 | T1 | `httptools-0.6.4-cp313-cp313-manylinux_2_5_x86_64.manylinux1_x86_64.manylinux_2_17_x86_64.manylinux2014_x86_64.whl` `4d87b29bd4486c0093fc64dea80231f7c7f7eb4dc70ae394d70a495ab8436071` |
+   | langchain-openai | 1.1.13 | E1, E1r, E2, T6, T7 | `langchain_openai-1.1.13-py3-none-any.whl` `54ba1e9f2f0f428aeea68271a87823a0a1b22360283990a713c731d2ef7da926` |
+   | langchain-openai | 1.1.14 | E1, E1r, E2, T6, T7 | `langchain_openai-1.1.14-py3-none-any.whl` `cb525d2011f9813fc15a7dcfd4bca5b87badcbcb2c113a7fbe45d1b8a1bbb69c` |
+   | psycopg | 3.2.3 | T3 | `psycopg-3.2.3-py3-none-any.whl` `644d3973fe26908c73d4be746074f6e5224b03c1101d302d9a53bf565ad64907` |
+   | security-util-py | 0.0.6 | M1 | none: HTTP 404 on PyPI (malicious package, removed); never downloaded |
+   | signxml | 4.0.3 | E3, E3r | `signxml-4.0.3-py3-none-any.whl` `a220da40c28b7cdff8b15fe2552374fde282928cb7f097d6b556819b3620ca80` |
+   | signxml | 4.0.4 | E3, E3r | `signxml-4.0.4-py3-none-any.whl` `deb1824a12a8440ad04f5fab5fde48c0a7ef74c5eebc1fa2c0a16561c0280ff1` |
+   | sqlalchemy | 2.0.36 | T3 | `SQLAlchemy-2.0.36-py3-none-any.whl` `fddbe92b4760c6f5d48162aef14824add991aeda8ddadb3c31d56eb15ca69f8e` |
+   | starlette | 0.41.3 | T1 | `starlette-0.41.3-py3-none-any.whl` `44cedb2b7c77a9de33a8b74b2b90e9f50d11fcf25d8270ea525ad71a25374ff7` |
+   | starlette | 1.0.1 | E6 | `starlette-1.0.1-py3-none-any.whl` `7c0e69b2ee1c848bd54669d908500117a3ee13de603a21427e5c6fc1adf98dcd` |
+   | starlette | 1.1.0 | E6 | `starlette-1.1.0-py3-none-any.whl` `7f0dfd38e428aad5cb6f9f667f0ca1d2d8ca3f3385dccac8305f79ec98458382` |
+   | tzdata | 2024.2 | T2 | `tzdata-2024.2-py2.py3-none-any.whl` `a48093786cdcde33cad18c2555e8532f34422074448fbc874186f0abd79565cd` |
+   | uvicorn | 0.32.1 | T1 | `uvicorn-0.32.1-py3-none-any.whl` `82ad92fd58da0d12af7482ecdb5f2470a04c9c9a53ced65b9bbb4a205377602e` |
+   | vanna | 0.5.5 | E4 | `vanna-0.5.5-py3-none-any.whl` `e1a308b7127b9e98c2579c0e4178fc1475d891c498e4a0667cffa10df8891e73` |
+   | werkzeug | 3.0.5 | T8 | `werkzeug-3.0.5-py3-none-any.whl` `6e589e0b303561b8b1a61d363ee05b1d7de6ca12f27a3a25269ae6ee93e363fd` |
+   | werkzeug | 3.0.6 | T8 | `werkzeug-3.0.6-py3-none-any.whl` `1bc0c2310d2fbb07b1dd1105eba2f7af72f322e1e455f2f93c993bee8c8a5f17` |
+
+   - **T5** had a synthetic dist, `mailguard`, as the imported dist that depends on dkimpy. It has no real wheel, and the name belongs to an unrelated PyPI project. The pin is `emails` 1.1.3, a real wheel with `Requires-Dist: dkimpy` that imports `dkim`. T5's app, lock, stand-in and label inventory change to it on both lanes; its verdict, level, reason, gap kind and `closure_complete: false` do not change.
+   - **M1** has no pin: the malicious package is gone from PyPI (HTTP 404) and would not be downloaded if it were there. Both lanes answer "no wheel". M1's label says `closure_complete: true`, written in A1a before any wheel was fetched; with no wheel the scan must say false. The label is not amended; the difference will be reported.
+   - A row's lock lists only the dists the row needs, as in S2a, not the full dependency set of a real install.
+6. **Fix-commit diffs** are fixtures on both lanes (the real lane has network for wheels only), fetched once from the commit URLs in the records (anyio on 23 Nov 2026, the others on 13 Dec 2026) and served by `LocalDiffDir`. E6's record has no commit URL and E1's has none (§31), so neither can have a `high` target. sha256:
+
+   | commit | rows | sha256 of the `.diff` |
+   |---|---|---|
+   | `agronholm/anyio/eb562e6462ee46b1904e50b02ce00a858cdeb200` | E1b | `6d50bfdb97a761356948824e9e3eaa813b48816359ab3e0a499e3c9d014b0ad3` |
+   | `django/django/7285644640f085f41d60ab0c8ae4e9153f0485db` | E5 | `9cc7761db5a8c0dc31806fb7bf6f90665ac687c88afd196e9468069bfd71cb99` |
+   | `django/django/79f368764295df109a37192f6182fb6f361d85b5` | E5 | `5d448158a72646cfb828294c1f70a52d0c9b0b901e6490d2a692a1b6483f2311` |
+   | `pallets/werkzeug/50cfeebcb0727e18cc52ffbeb125f4a66551179b` | T8 | `41532312572dc5d0fff156a800f73bc184ced4474fe0a0a71ee7591a49d6a6a2` |
+   | `pallets/werkzeug/cbb446fdcada7685fce936ded01b76c08dbd6eb5` | T8 | `445ed13a8a68d25ee9fee783c949d087386bcbcc6d45de4c403921e43c763629` |
+   | `xml-security/signxml/1b501faaacf34cf978a52dbc6915ec11e27611cd` | E3, E3r | `906c5299a2b172bffa824ce949f737b92b69c069d999cd513d9542840894bb4a` |
+
+7. **How the rules are read by `scripts/run_scan_eval.py`** (no rule changes):
+   a. Each row is scanned against a snapshot zip holding only that row's committed records, on both lanes, as the S1-S2 rows already are. The PYSEC alias records are not included, as for E1, E1b and E4. Checked today: they add no same-repo commit that the GHSA record lacks (PYSEC-2026-2281 for E6 names a commit, but has no PACKAGE reference, so `usable_commits` would ignore it).
+   b. G2: the findings must be exactly the labelled advisories; a missing or an extra one fails. A row with no reason set allows the codes the registry permits for the level (`ALLOWED_LEVELS`).
+   c. G3: E1b hard; every `path_proven` finding on any row must end in that row's `true_symbols`, and one on a row with no `true_symbols` fails.
+   d. §13: a finding with `SCAN_BUDGET`, or any `budget` gap, fails the row, even where the registry would allow the code.
+   e. G5 compares the whole inventory both ways. G6 applies to the miniature lane: any connect or name lookup raises and is counted, and a count above zero fails. G7 checks that the malicious list equals the label and that none of its ids is a finding.
+   f. `closure_complete` and the gap kinds are label fields, but no G rule names them. A difference is printed on the row's line and reported; it does not change the exit code. The miniature rows also assert them in `tests/scan/`.
+   g. E1's and E1b's labels gain the §4 schema keys; their values are those of the 2026-11-23 and 2026-11-24 amendments.
+
+### Results
+
+Both lanes ran on 13 Dec 2026, twice. Run 1 on `a3dc135`, the first commit with all rows, labels and the runner; run 2 on the commit after it, which changes only stand-ins, the two scripts that build them, and tests. No label, rule, allowed set or file under `src/` changed between or after the runs. Outputs, scripts and `SHA256SUMS`: `~/reachability-research/s3-2026-12-14/`.
+
+- **Run 1 is the official first result of this corpus.** Run 1 (13 Dec 2026, commit `a3dc135`) failed G2 on E6, on both the miniature and the real-wheel lane. Later runs do not replace it. What was decided afterwards is in §36.
+- **The phase gate is not met.** G2 fails on E6, on both lanes and in both runs. All other hard gates pass. The CI job `scan-eval` therefore fails until Raghav decides; nothing was changed to make it pass.
+
+  | gate | miniature | real wheels |
+  |---|---|---|
+  | G1 zero `not_reachable` | pass | pass |
+  | G2 verdict, level, reason in the allowed sets | **fail: E6** | **fail: E6** |
+  | G3 E1b `path_proven`; no wrong final callee | pass | pass |
+  | G5 inventory | pass | pass |
+  | G6 zero network | pass (0 attempts) | not applicable |
+  | G7 malicious | pass | pass |
+  | G8 lead | pass | pass |
+
+- **E6.** Expected reason `NO_PATH_FOUND` or `PATH_TO_UNCONFIRMED_TARGET`; got `NAME_ESCAPE`. Verdict (`unknown`) and level (`module_imported_by_app`) are as expected. Cause: the vulnerable method `StaticFiles.lookup_path` is never called directly. Starlette 1.0.1 passes it by reference, `anyio.to_thread.run_sync(self.lookup_path, path)` (`starlette/staticfiles.py:117`, `:138`, `:149` in the wheel), and the engine reports a function passed by name as `NAME_ESCAPE` (D3, §4). That is the engine's designed answer and it is accurate here; §4's reason set did not foresee it. Choices: a dated amendment that adds `NAME_ESCAPE` to E6, followed by a new dated run, or an engine change. Not decided here.
+- **Rows on both lanes (run 2, identical on the two lanes).**
+
+  | row | result | verdict / level / reason |
+  |---|---|---|
+  | E1 | pass | unknown / `module_imported_by_app` / `PATH_TO_UNCONFIRMED_TARGET` |
+  | E1b | pass | reachable / `path_proven` / – |
+  | E1r | pass | unknown / `module_imported_by_app` / `NO_PATH_FOUND` |
+  | E2 | pass | unknown / `package_installed_not_imported` / `NOT_IMPORTED_BY_APP_CODE` |
+  | E3 | pass | unknown / `module_imported_by_app` / `NO_PATH_FOUND` |
+  | E3r | pass | unknown / `module_imported_by_app` / `LOW_CONFIDENCE_PATH` |
+  | E4 | pass | unknown / `no_target_symbol` / `NO_FIX_VERSION` |
+  | E4w, T5 | pass | unknown / `no_target_symbol` / `NO_WHEEL` |
+  | E5 | pass | unknown / `module_imported_by_app` / `NAME_ESCAPE` |
+  | E6 | **fail G2** | unknown / `module_imported_by_app` / `NAME_ESCAPE` |
+  | T1, T2, T3, T4, T6, T7 | pass | unknown / `package_installed_not_imported` / `NOT_IMPORTED_BY_APP_CODE` |
+  | T8 | pass | unknown / `module_imported_by_app` / `NO_PATH_FOUND` |
+  | M1, T9, T10 | pass | no findings; malicious list and lead as labelled |
+
+- **G3 rows: 1 of 5 is `path_proven`.** E1b: yes, final callee `anyio._core._subprocesses:open_process`, in `true_symbols`. The other four pass G2 only because `unknown` is allowed. In each of them the app does lead to the vulnerable function, and the scan does not find the path:
+  - **E1r: no.** The engine does not resolve a method called on `ChatOpenAI(...)`'s result. Its record names no fix commit, so even a path could not be `path_proven`.
+  - **E3r: no.** `XMLVerifier().verify(...)` is an unresolved call; the partial path ends at `?:verify`. `verify` is also not `high`: the fix commit's hunk does not match 4.0.4 exactly, because the release changed a neighbouring line too.
+  - **E5: no.** `urlize` calls the module-level instance `urlizer(...)`, and the engine makes no edge to `__call__`. `trim_punctuation` is in the fix commit but not named by the advisory, so it is `medium`.
+  - **T8: no.** `request.form` is a property read (A7). `MultiPartParser.parse` is in the fix commit but not named, so it is `medium`.
+
+  E1b reuses an advisory already measured on open-webui (§31 item 5), so this corpus holds no independent evidence of a proven path.
+- **G4 (18 findings, 5 distinct synthetic advisories among them).** Levels: `module_imported_by_app` 7, `package_installed_not_imported` 7, `no_target_symbol` 3, `path_proven` 1. Reasons: `NOT_IMPORTED_BY_APP_CODE` 7, `NO_PATH_FOUND` 3, `NAME_ESCAPE` 2, `NO_WHEEL` 2, `LOW_CONFIDENCE_PATH` 1, `NO_FIX_VERSION` 1, `PATH_TO_UNCONFIRMED_TARGET` 1, none 1. `SCAN_BUDGET` 0 and no `budget` gap.
+- **Label difference outside the gates.** M1: `closure_complete` is false, label true, on both lanes, as item 5 said it would be. The label no longer matches what can be scanned: the package was removed from PyPI, so there is no wheel and the scan records a `no_wheel` gap. No gate covers this field, and the label is not edited.
+- **Lane differences in run 1, fixed in the miniature.** None changed a pass or a fail. (a) E5: reason `NO_PATH_FOUND` on the miniature, `NAME_ESCAPE` on the real wheels. The stand-in had only `django/utils/html.py`'s own change; the real 4.2.14 also changes `Storage.save` and four other functions, and `Model.asave` passes `self.save` by reference. Those modules are now in the stand-in. (b) E1: the hand-written stand-in changed a helper, `_count_tokens`, that the real wheel does not have, which gave an extra target. E1, E2, T6 and T7 now use the stand-in cut from the real wheels. (c) T3: the stand-in's METADATA lacked sqlalchemy's `psycopg` extra, so `depended_on_by` was empty. After the fixes the lanes agree on every finding field, target, gap and evidence value. The real lane gave the same findings in both runs.
+- **Parity is now a test.** `eval/real_lane_outcome.json` records run 2's real-lane outcome per row and `tests/scan/test_s3_lane_parity.py` compares the miniature lane with it. It is a record, not a label: it holds E6's failing answer.
+- **Tests.** Full `pytest`: 1591 passed, 3 skipped (before S3: 1545 passed, 7 skipped). The skips are the two verbatim-member tests that need the lost snapshot, and the real-LLM module (no `GROQ_API_KEY`). `scripts/run_eval_suite.py`: 30/30.
+
+## 36. E6 label exception after run 1 (13 Dec 2026)
+
+Approved by Raghav on 13 Dec 2026, after the eval had been run and had failed. §4 says its rules may not be amended after any A6 run starts; this is a one-time exception to that, not a reading of it. Items 1-3 were committed before the next run.
+
+1. **What changed.** One value: E6's allowed `reason_code` set gains `NAME_ESCAPE` (`tests/fixtures/app_scan/eval/E6/label.json`). It is now `NO_PATH_FOUND`, `PATH_TO_UNCONFIRMED_TARGET`, `NAME_ESCAPE`. Verdict and evidence level stay `unknown` and `module_imported_by_app`. No other row, rule or allowed set changes, and nothing under `src/` changes.
+2. **Why.** In the real Starlette 1.0.1 wheel, `StaticFiles` does not call the vulnerable `lookup_path` (`starlette/staticfiles.py:154`). It passes `self.lookup_path` by reference to `anyio.to_thread.run_sync`, at `starlette/staticfiles.py:117`, `:138` and `:149`. `NAME_ESCAPE` is the registry's code for a function passed by name; its message is "`{target}` is passed around by name, so it may be called indirectly." (`src/reachability/scan/reasons.py:107`). That is true here and does not overclaim: the verdict stays `unknown`. The set was written without reading how Starlette calls the method.
+   - **What this costs.** The label was widened to admit an answer already seen, so E6 passing after this is not independent evidence for the scan. Run 1's failure (§35 Results) is the pre-registered result for E6.
+3. **T5 is not a post-run change.** The switch from the synthetic `mailguard` to the real `emails` 1.1.3 is in the step-1 amendment commit `d36f577` (13 Dec 2026, 21:23): §35 item 5, §4's Amendment record, and the pin in `eval/real_wheels.json`. T5's fixture files followed in `a3dc135` (21:30:04), the commit run 1 was made on; run 1's first output is from 21:30:08. Every run on both lanes used `emails` 1.1.3 with dkimpy 1.1.8, read from the `packages` list in the saved outputs; no A6 run used `mailguard`. T5 stays in the §35 amendment.
+4. **Where the four reported G3 rows stop.** Report only; no code change. Method as in §29 Measurement 3: the index, link edges and entrypoints are the scan's own, on the real wheels, and the confident BFS is the scan's (LOW edges excluded). Script `scripts/walk.py`, output `outputs/walk.txt`, in `~/reachability-research/s3-2026-12-14/`. Line numbers without a file are in the installed wheel's module.
+   - **E1r** (langchain-openai 1.1.13; true symbol `langchain_openai.chat_models.base:_url_to_size`). 21 modules, 1,273 edges, 4 nodes reached. Last node reached: the class node `langchain_openai.chat_models.base:ChatOpenAI` (from `main:main`, `main.py:15`, medium `reexport_alias`, so the re-export is not what stops it). **First node not reached: `BaseChatOpenAI.get_num_tokens_from_messages`.** Why: LOW unresolved method call. `ChatOpenAI(...).get_num_tokens_from_messages(...)` at `main.py:15` is only `?:get_num_tokens_from_messages` (`unresolved_attribute`), because the receiver is the result of a call. No second stop: that method has a high edge to `_url_to_size` (line 1915, `module_scope`).
+   - **E3r** (signxml 4.0.3; true symbol `signxml.verifier:XMLVerifier.verify`). 14 modules, 766 edges, 4 nodes reached. Last node reached: the class node `signxml.verifier:XMLVerifier` (high `import_alias`, `main.py:6`). **First node not reached: `XMLVerifier.verify`, the true symbol itself.** Why: LOW unresolved method call, the same shape as E1r: `XMLVerifier().verify(...)` at `main.py:6` is only `?:verify` (`unresolved_attribute`). No second stop.
+   - **E5** (Django 4.2.13; true symbols `django.utils.html:Urlizer.trim_punctuation` and `django.utils.html:urlize`). 872 modules, 35,389 edges, 3 nodes reached. Last node reached: `django.utils.html:urlize` (high `import_alias`, `main.py:5`). **First node not reached: `Urlizer.__call__`.** Why: something else, a call of a module-level instance. `urlizer = Urlizer()` is at line 386 and `urlizer(...)` at line 391 is only `?:urlizer` (LOW, `unresolved_name`). The `module_singleton` link rule covers `x.method()`, not `x()` (`src/reachability/scan/link.py:386-393`). No second stop: `__call__` to `handle_word` (line 265) and `handle_word` to `trim_punctuation` (line 289) exist as medium `self_mro` edges.
+     - `urlize` is itself in `true_symbols` and the BFS does reach it. It gives no path because 4.2.14 did not change `urlize`, so it is not a target; the targets are the six changed functions. §35 Results does not say this.
+   - **T8** (Werkzeug 3.0.5, Flask 3.0.3; true symbol `werkzeug.formparser:MultiPartParser.parse`). 77 modules, 4,964 edges, 1 node reached. Last node reached: the entrypoint `main:submit`, which has 0 out-edges. **First node not reached: `werkzeug.wrappers.request:Request.form`.** Why: something else, a property read. `request.form["name"]` at `main.py:8` is not a call, so there is no edge at all, not even a LOW one. Three more stops would apply after it: `parser.parse(...)` in `Request._load_form_data` (`werkzeug/wrappers/request.py:268`) is LOW `?:parse`; `parse_func(...)` in `FormDataParser.parse` (`werkzeug/formparser.py:242`) is LOW `?:parse_func`; and `parser.parse(...)` in `FormDataParser._parse_multipart` (`werkzeug/formparser.py:267`) is LOW `?:parse`. The hop from `Request.form` to `Request._load_form_data` exists (medium `self_mro`, line 442).
+   - **What this shows.** Two rows stop at a method called on a constructor's result (E1r, E3r), one at a call of a module-level instance (E5), one at a property read (T8). None stops at a re-export alias or at a class node with no edge to `__init__`, the two other patterns of §29. One resolved call would complete the path in E1r, E3r and E5; T8 needs four. A complete path would still not be `path_proven` in any of the four today: `_url_to_size`, `verify`, `trim_punctuation` and `MultiPartParser.parse` are all `medium` targets, so the answer would be `PATH_TO_UNCONFIRMED_TARGET`.
+5. **Runs side by side.** Three runs, not two. §35 already had two before this exception, and their numbers are kept. Run 3 is the dated run made after it. All on 13 Dec 2026.
+
+   | run | commit | what changed since the run before | miniature | real wheels |
+   |---|---|---|---|---|
+   | 1 (official first result) | `a3dc135` | – | **fail: G2 on E6** | **fail: G2 on E6** |
+   | 2 | `e881e76` | stand-ins for E1, E5, T3 made to match the real wheels | **fail: G2 on E6** | **fail: G2 on E6** |
+   | 3 | `e662c73` | E6's allowed set (item 1) | pass | pass |
+
+   Gates:
+
+   | gate | run 1 miniature | run 1 real | run 2 miniature | run 2 real | run 3 miniature | run 3 real |
+   |---|---|---|---|---|---|---|
+   | G1 zero `not_reachable` | pass | pass | pass | pass | pass | pass |
+   | G2 allowed sets | **fail: E6** | **fail: E6** | **fail: E6** | **fail: E6** | pass | pass |
+   | G3 E1b `path_proven`; no wrong final callee | pass | pass | pass | pass | pass | pass |
+   | G4 (reported) `NAME_ESCAPE` / `NO_PATH_FOUND`, the only counts that differ | 1 / 4 | 2 / 3 | 2 / 3 | 2 / 3 | 2 / 3 | 2 / 3 |
+   | G5 inventory | pass | pass | pass | pass | pass | pass |
+   | G6 zero network | pass | n/a | pass | n/a | pass | n/a |
+   | G7 malicious | pass | pass | pass | pass | pass | pass |
+   | G8 lead | pass | pass | pass | pass | pass | pass |
+
+   Rows, with the reason code:
+
+   | row | run 1 miniature | run 1 real | run 2 miniature | run 2 real | run 3 miniature | run 3 real |
+   |---|---|---|---|---|---|---|
+   | E1 | pass, `PATH_TO_UNCONFIRMED_TARGET` | pass, `PATH_TO_UNCONFIRMED_TARGET` | pass, `PATH_TO_UNCONFIRMED_TARGET` | pass, `PATH_TO_UNCONFIRMED_TARGET` | pass, `PATH_TO_UNCONFIRMED_TARGET` | pass, `PATH_TO_UNCONFIRMED_TARGET` |
+   | E1b | pass, `path_proven` | pass, `path_proven` | pass, `path_proven` | pass, `path_proven` | pass, `path_proven` | pass, `path_proven` |
+   | E1r | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` |
+   | E2 | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` |
+   | E3 | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` |
+   | E3r | pass, `LOW_CONFIDENCE_PATH` | pass, `LOW_CONFIDENCE_PATH` | pass, `LOW_CONFIDENCE_PATH` | pass, `LOW_CONFIDENCE_PATH` | pass, `LOW_CONFIDENCE_PATH` | pass, `LOW_CONFIDENCE_PATH` |
+   | E4 | pass, `NO_FIX_VERSION` | pass, `NO_FIX_VERSION` | pass, `NO_FIX_VERSION` | pass, `NO_FIX_VERSION` | pass, `NO_FIX_VERSION` | pass, `NO_FIX_VERSION` |
+   | E4w | pass, `NO_WHEEL` | pass, `NO_WHEEL` | pass, `NO_WHEEL` | pass, `NO_WHEEL` | pass, `NO_WHEEL` | pass, `NO_WHEEL` |
+   | E5 | pass, `NO_PATH_FOUND` | pass, `NAME_ESCAPE` | pass, `NAME_ESCAPE` | pass, `NAME_ESCAPE` | pass, `NAME_ESCAPE` | pass, `NAME_ESCAPE` |
+   | E6 | **fail G2**, `NAME_ESCAPE` | **fail G2**, `NAME_ESCAPE` | **fail G2**, `NAME_ESCAPE` | **fail G2**, `NAME_ESCAPE` | pass, `NAME_ESCAPE` | pass, `NAME_ESCAPE` |
+   | M1 | pass, no findings | pass, no findings | pass, no findings | pass, no findings | pass, no findings | pass, no findings |
+   | T1 | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` |
+   | T2 | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` |
+   | T3 | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` |
+   | T4 | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` |
+   | T5 | pass, `NO_WHEEL` | pass, `NO_WHEEL` | pass, `NO_WHEEL` | pass, `NO_WHEEL` | pass, `NO_WHEEL` | pass, `NO_WHEEL` |
+   | T6 | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` |
+   | T7 | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` |
+   | T8 | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` |
+   | T9 | pass, no findings | pass, no findings | pass, no findings | pass, no findings | pass, no findings | pass, no findings |
+   | T10 | pass, no findings | pass, no findings | pass, no findings | pass, no findings | pass, no findings | pass, no findings |
+
+   The real lane gave the same findings in all three runs. E6's answer is `NAME_ESCAPE` in all six; only the allowed set moved. E5's change on the miniature is the stand-in fix of §35. In run 3 the two lanes agree on every row.
+6. **Gate.** With this exception, every hard gate passes on both lanes in run 3, and `scripts/run_scan_eval.py` exits 0. Say it as: the corpus failed G2 on E6 at its first run and passes after a disclosed label exception. Do not say it passed as pre-registered. Of the five G3 rows, one is `path_proven` (E1b).
+7. **Tests.** Full `pytest`: 1591 passed, 3 skipped, the same three as in §35. `scripts/run_eval_suite.py`: 30/30.

@@ -1,0 +1,36 @@
+{
+ "id": "E1r",
+ "advisories": {
+  "GHSA-r7w7-9xr2-qq2r": {
+   "verdict": [
+    "reachable",
+    "unknown"
+   ],
+   "evidence_level": [
+    "path_proven",
+    "module_imported_by_app"
+   ],
+   "reason_code": [
+    null,
+    "NO_PATH_FOUND",
+    "LOW_CONFIDENCE_PATH",
+    "PATH_TO_UNCONFIRMED_TARGET"
+   ],
+   "true_symbols": [
+    "langchain_openai.chat_models.base:_url_to_size"
+   ]
+  }
+ },
+ "inventory": {
+  "langchain-openai": {
+   "version": "1.1.13",
+   "status": "pinned"
+  }
+ },
+ "closure_complete": true,
+ "closure_gap_kinds": [],
+ "malicious": [],
+ "summary_lead": null,
+ "record_snapshot_sha256": "c7ea4e15b83912960fc5cbd42c6003dd630e422ec4dfbfc4ed19445573e1b08c",
+ "note": "E1's record; realistic call shape through ChatOpenAI"
+}

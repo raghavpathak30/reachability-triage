@@ -1,8 +1,9 @@
-import mailguard
+import emails
 
 
 def main():
-    return mailguard.check(b"")
+    message = emails.html(html="<p>Hello</p>", subject="Hello", mail_from="shop@example.com")
+    return message.as_string()
 
 
 if __name__ == "__main__":

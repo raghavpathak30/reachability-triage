@@ -1,0 +1,14 @@
+{
+ "requires_dist": [
+  "certifi>=2023.11.17",
+  "cryptography>=43",
+  "lxml<6,>=5.2.1",
+  "build; extra == 'test'",
+  "coverage; extra == 'test'",
+  "lxml-stubs; extra == 'test'",
+  "mypy; extra == 'test'",
+  "ruff; extra == 'test'",
+  "wheel; extra == 'test'"
+ ],
+ "entry_points": {}
+}
