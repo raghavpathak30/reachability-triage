@@ -28,7 +28,13 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--format", choices=["text", "json"], default="text")
     scan.add_argument("--cache-dir", default=None)
     scan.add_argument("--all", action="store_true", help="list every finding in text output (JSON always does)")
-    scan.add_argument("--fail-on", choices=["reachable", "never"], default="reachable")
+    scan.add_argument(
+        "--fail-on",
+        choices=["reachable", "reachable-or-tests", "never"],
+        default="reachable",
+        help="exit 1 when a finding has this verdict (reachable, or also reachable_only_from_tests); "
+        "any malicious-package entry also gives exit 1 unless never; exit 0 does not cover malicious packages",
+    )
     scan.add_argument("--wheel-dir", default=None, help="offline wheel source (testing)")
     db = sub.add_parser("db", allow_abbrev=False, help="manage the local advisory snapshot")
     db_sub = db.add_subparsers(dest="db_command", required=True)
@@ -44,7 +50,10 @@ def build_parser() -> argparse.ArgumentParser:
 def _exit_code(result, fail_on: str) -> int:
     if fail_on == "never":
         return 0
-    return 1 if any(f.verdict == "reachable" for f in result.findings) else 0
+    if result.malicious:
+        return 1
+    matching = {"reachable"} if fail_on == "reachable" else {"reachable", "reachable_only_from_tests"}
+    return 1 if any(f.verdict in matching for f in result.findings) else 0
 
 
 def _error(exc: BaseException, unexpected: bool = False) -> int:
