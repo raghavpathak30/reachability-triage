@@ -1,4 +1,4 @@
-"""Installed-dist metadata for level-2 evidence (DECISIONS §32 item 3).
+"""Dist metadata for level-2 evidence (DECISIONS §32 item 3) and DEPENDENCY_PIN_FIX (§34 item 1).
 
 `METADATA` and `entry_points.txt` are read as text only; nothing is imported or run.
 """
@@ -25,6 +25,8 @@ class DistMeta:
     entry_points: list[tuple[str, str]] = field(default_factory=list)  # (group, name)
     malformed: int = 0
     found: bool = False
+    metadata_read: bool = False
+    malformed_requires: int = 0
 
 
 def _parse_entry_points(text: str) -> tuple[list[tuple[str, str]], int]:
@@ -58,12 +60,13 @@ def read_dist_meta(root: Path) -> DistMeta:
     except OSError:
         text = None
     if text is not None:
-        meta.found = True
+        meta.found = meta.metadata_read = True
         for line in Parser().parsestr(text, headersonly=True).get_all("Requires-Dist") or []:
             try:
                 meta.requires.append(Requirement(" ".join(str(line).split())))
             except InvalidRequirement:
                 meta.malformed += 1
+                meta.malformed_requires += 1
     try:
         ep_text = (info / "entry_points.txt").read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -73,6 +76,17 @@ def read_dist_meta(root: Path) -> DistMeta:
         meta.entry_points, bad = _parse_entry_points(ep_text)
         meta.malformed += bad
     return meta
+
+
+def _requires_set(meta: DistMeta) -> set[tuple[str, str, str]]:
+    return {(canonicalize_name(r.name), str(r.specifier), str(r.marker or "")) for r in meta.requires}
+
+
+def requires_changed(old: DistMeta, new: DistMeta) -> bool:
+    """True if both METADATA files were read in full and their Requires-Dist sets differ (§34 item 1)."""
+    if not all(m.metadata_read and not m.malformed_requires for m in (old, new)):
+        return False
+    return _requires_set(old) != _requires_set(new)
 
 
 def marker_true(marker: Marker | None) -> bool:

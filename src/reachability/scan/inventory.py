@@ -116,6 +116,8 @@ class Inventory:
     notes: tuple[str, ...] = ()
     app_root: str | None = None
     member: str | None = None
+    # uv.lock only: dist -> its direct dependencies, over the edges the walk from the root follows (§34 item 3c)
+    dependency_graph: dict[str, tuple[str, ...]] | None = None
 
 
 def _marker_variables(marker: Marker) -> set[str]:
@@ -812,7 +814,9 @@ def _uv_edges(pkg: dict, extra: str | None) -> list[dict]:
     return edges
 
 
-def _parse_uv_lock(path: Path, rel: str, member: str | None = None) -> tuple[list[InventoryEntry], list[str], str, str | None]:
+def _parse_uv_lock(
+    path: Path, rel: str, member: str | None = None
+) -> tuple[list[InventoryEntry], list[str], str, str | None, dict[str, tuple[str, ...]]]:
     data = _load_toml(path, rel)
     version = data.get("version")
     if version != 1 or isinstance(version, bool):
@@ -829,6 +833,7 @@ def _parse_uv_lock(path: Path, rel: str, member: str | None = None) -> tuple[lis
     true_reached: set[int] = set()
     false_seen: set[int] = set()
     marker_notes: dict[int, list[str]] = {}
+    graph: dict[str, set[str]] = {}
     notes: list[str] = []
     kind, rel_path = _uv_member_path(root)
     app_root, selected = ".", None
@@ -860,6 +865,9 @@ def _parse_uv_lock(path: Path, rel: str, member: str | None = None) -> tuple[lis
                 false_seen.add(target)
                 continue
             true_reached.add(target)
+            if idx != root_idx:
+                graph.setdefault(canonicalize_name(packages[idx]["name"]), set()).add(
+                    canonicalize_name(packages[target]["name"]))
             stack.append((target, None))
             for x in edge.get("extra", []) or []:
                 stack.append((target, str(x)))
@@ -888,7 +896,7 @@ def _parse_uv_lock(path: Path, rel: str, member: str | None = None) -> tuple[lis
                 notes=tuple(entry_notes),
             )
         )
-    return out, notes, app_root, selected
+    return out, notes, app_root, selected, {d: tuple(sorted(deps)) for d, deps in sorted(graph.items())}
 
 
 _CANDIDATES = ("uv.lock", "poetry.lock", "requirements.txt")
@@ -938,13 +946,14 @@ def build_inventory(root: Path, member: str | None = None) -> Inventory:
     lock_notes: list[str] = []
     app_root: str | None = "." if lockfile is not None else None
     selected: str | None = None
+    graph: dict[str, tuple[str, ...]] | None = None
     if lockfile == "requirements.txt" and path is not None:
         tree.parse(path)
         entries = _apply_taint(tree.entries, tree.taints)
     elif lockfile == "poetry.lock" and path is not None:
         entries = _parse_poetry_lock(path, "poetry.lock")
     elif lockfile == "uv.lock" and path is not None:
-        entries, lock_notes, app_root, selected = _parse_uv_lock(path, "uv.lock", member)
+        entries, lock_notes, app_root, selected, graph = _parse_uv_lock(path, "uv.lock", member)
     hint = HINT if lockfile is None or any(e.status is Status.UNPINNED for e in entries) else None
     return Inventory(
         str(resolved),
@@ -955,4 +964,5 @@ def build_inventory(root: Path, member: str | None = None) -> Inventory:
         tuple(lock_notes),
         app_root=app_root,
         member=selected,
+        dependency_graph=graph,
     )

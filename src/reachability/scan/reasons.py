@@ -54,8 +54,8 @@ ALLOWED_LEVELS: dict[ReasonCode, frozenset[EvidenceLevel]] = {
     ReasonCode.PATH_TO_UNCONFIRMED_TARGET: frozenset({_IMPORTED}),
 }
 
-# Codes the scan emits (DEPENDENCY_PIN_FIX is S2b's).
-S1_EMITTED = frozenset(ReasonCode) - {ReasonCode.DEPENDENCY_PIN_FIX}
+# Codes the scan emits: all of them since S2b (DECISIONS §34).
+S1_EMITTED = frozenset(ReasonCode)
 
 # Aggregation over one advisory's targets: first match wins.
 REASON_PRIORITY = (
@@ -134,6 +134,9 @@ PATH_PROVEN_TEMPLATES: dict[str, str] = {
 INCOMPLETE_CLOSURE_SENTENCE = (
     " Some packages or files could not be analysed (see gaps), so an import may have been missed."
 )
+UNSEEN_IMPORTER_SENTENCE = (
+    " `{first}`, which we could not analyse, depends on it, so it may be imported by code we did not see."
+)
 
 
 def _fill(template: str, fields: dict[str, str]) -> str:
@@ -142,11 +145,15 @@ def _fill(template: str, fields: dict[str, str]) -> str:
     return template.format(**{k: strip_control(str(v)) for k, v in fields.items()})
 
 
-def render_message(code: ReasonCode, *, closure_complete: bool = True, **fields: str) -> str:
+def render_message(
+    code: ReasonCode, *, closure_complete: bool = True, unseen_importer: str | None = None, **fields: str
+) -> str:
     """The registry sentence for `code`, placeholders filled with control-stripped values."""
     text = _fill(TEMPLATES[code], fields)
     if code is ReasonCode.NOT_IMPORTED_BY_APP_CODE and not closure_complete:
         text += INCOMPLETE_CLOSURE_SENTENCE
+    if code is ReasonCode.NOT_IMPORTED_BY_APP_CODE and unseen_importer:
+        text += _fill(UNSEEN_IMPORTER_SENTENCE, {"first": unseen_importer})
     return text
 
 

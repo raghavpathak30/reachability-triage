@@ -11,7 +11,7 @@ from packaging.utils import canonicalize_name
 from reachability.scan.advisories import NO_FIX, MatchResult, Snapshot, build_report, load_snapshot
 from reachability.scan.closure import Closure, compute_closure, module_name_collisions
 from reachability.scan.combined import CombinedIndex, build_combined, check_app_input
-from reachability.scan.distmeta import DistMeta, depended_on_by, dist_entry_points, read_dist_meta
+from reachability.scan.distmeta import DistMeta, depended_on_by, dist_entry_points, read_dist_meta, requires_changed
 from reachability.scan.fixcommit import (
     Commit,
     DiffFetcher,
@@ -44,6 +44,7 @@ from reachability.scan.targets import (
     symbols_from_tables,
     symbols_from_tree,
 )
+from reachability.scan.unseen import possible_unseen_importers, unseen_dists
 
 
 class FixContext:
@@ -172,6 +173,7 @@ def run_scan(
         matched_pairs = [dv for dv in pinned if dv[0] in matched]
         rest_pairs = [dv for dv in pinned if dv[0] not in matched]
         fetched = fetch_dists(matched_pairs, fetcher, store, locks=locks, req_hashes=req_hashes, budget=budget)
+        installed_gaps = list(fetched.gaps)  # gaps about installed wheels only, not first-fixed ones
         fix_fetched: dict[tuple[str, str], FetchedDist] = {}
         for m in sorted(report.findings, key=lambda m: (m.dist, m.version, m.fixed_in)):
             dist = canonicalize_name(m.dist)
@@ -184,6 +186,7 @@ def run_scan(
         rest = fetch_dists(rest_pairs, fetcher, store, locks=locks, req_hashes=req_hashes, budget=budget)
         fetched.dists.update(rest.dists)
         fetched.gaps.extend(rest.gaps)
+        installed_gaps.extend(rest.gaps)
         gaps.extend(fetched.gaps)
         fetch_seconds = clock() - t_fetch
 
@@ -214,6 +217,7 @@ def run_scan(
             findings, stats_extra, targets_seconds, query_seconds = _analyse(
                 report.findings, snapshot, fetched, fix_fetched, combined, clock,
                 analysis_start, analysis_seconds, max_advisories, fix, closure, metas, skipped_meta,
+                installed_gaps, inventory.dependency_graph,
             )
             gaps.extend(stats_extra.pop("gaps"))
             module_collisions = module_name_collisions(combined)
@@ -311,7 +315,9 @@ def _finalize_level2(f: Finding, n_gaps: int) -> Finding:
         return f
     evidence = {"closure_complete": n_gaps == 0, "closure_gaps": n_gaps, **{
         k: v for k, v in f.evidence.items() if k not in ("closure_complete", "closure_gaps")}}
-    message = render_message(ReasonCode.NOT_IMPORTED_BY_APP_CODE, closure_complete=n_gaps == 0, dist=f.dist)
+    unseen = evidence.get("possible_unseen_importers")
+    message = render_message(ReasonCode.NOT_IMPORTED_BY_APP_CODE, closure_complete=n_gaps == 0,
+                             unseen_importer=unseen[0]["dist"] if unseen else None, dist=f.dist)
     return dataclasses.replace(f, evidence=evidence, message=message)
 
 
@@ -381,7 +387,8 @@ def _wheel_status(entry, fetched) -> str:
 
 def _analyse(matches, snapshot, fetched, fix_fetched, combined: CombinedIndex, clock,
              analysis_start, analysis_seconds, max_advisories, fix: FixContext,
-             closure: Closure, metas: dict[str, DistMeta], skipped_meta: set):
+             closure: Closure, metas: dict[str, DistMeta], skipped_meta: set,
+             installed_gaps: list[Gap], graph_of_deps: dict[str, tuple[str, ...]] | None):
     gaps: list[Gap] = []
     t_targets = clock()
 
@@ -415,8 +422,10 @@ def _analyse(matches, snapshot, fetched, fix_fetched, combined: CombinedIndex, c
     inbound = {origins[mod] for mod in seen_mods if origins.get(mod) not in (None, "app", "?")}
     mismatch: set[str] = set()
     counts: dict[tuple, list] = {}
+    unseen: list[str] | None = None
 
     def level2_evidence(dist):
+        nonlocal unseen
         own_skipped = dist in skipped_meta
         evidence = {"closure_complete": True, "closure_gaps": 0}
         if own_skipped:
@@ -427,6 +436,12 @@ def _analyse(matches, snapshot, fetched, fix_fetched, combined: CombinedIndex, c
         others = sorted(d for d in skipped_meta if d != dist)
         if others:
             evidence["metadata_unavailable_for"] = others
+        if graph_of_deps is None:
+            evidence.update(possible_unseen_importers=None, dependency_graph="unavailable")
+        else:
+            if unseen is None:
+                unseen = unseen_dists(combined, closure, installed_gaps)
+            evidence["possible_unseen_importers"] = possible_unseen_importers(dist, unseen, graph_of_deps)
         return evidence
 
     def is_level2(m):
@@ -531,11 +546,17 @@ def _analyse(matches, snapshot, fetched, fix_fetched, combined: CombinedIndex, c
             native = (
                 not targets and not diff.py_changed and non_py_changed(fd.root, fixed[1])
             )
+            pin_fix = (
+                not targets and not diff.py_changed and not native
+                and requires_changed(read_dist_meta(fd.root), read_dist_meta(fixed[1]))
+            )
         except Exception as exc:
             gaps.append(Gap("dist_error", dist, f"{dist}=={m.version}: {type(exc).__name__} while diffing"))
             return done(m, identity, ReasonCode.NO_CANDIDATE)
         if not targets:
-            return done(m, identity, ReasonCode.NATIVE_ONLY_CHANGE if native else ReasonCode.NO_CANDIDATE)
+            if native:
+                return done(m, identity, ReasonCode.NATIVE_ONLY_CHANGE)
+            return done(m, identity, ReasonCode.DEPENDENCY_PIN_FIX if pin_fix else ReasonCode.NO_CANDIDATE)
         per.append((m, identity, targets, truncated, None))
 
     def failed(m, identity, exc, phase, targets=None, truncated=False):
