@@ -1906,3 +1906,51 @@ Approved by Raghav on 13 Dec 2026 and recorded before any A6 run on either lane.
    e. G5 compares the whole inventory both ways. G6 applies to the miniature lane: any connect or name lookup raises and is counted, and a count above zero fails. G7 checks that the malicious list equals the label and that none of its ids is a finding.
    f. `closure_complete` and the gap kinds are label fields, but no G rule names them. A difference is printed on the row's line and reported; it does not change the exit code. The miniature rows also assert them in `tests/scan/`.
    g. E1's and E1b's labels gain the §4 schema keys; their values are those of the 2026-11-23 and 2026-11-24 amendments.
+
+### Results
+
+Both lanes ran on 13 Dec 2026, twice. Run 1 on `a3dc135`, the first commit with all rows, labels and the runner; run 2 on the commit after it, which changes only stand-ins, the two scripts that build them, and tests. No label, rule, allowed set or file under `src/` changed between or after the runs. Outputs, scripts and `SHA256SUMS`: `~/reachability-research/s3-2026-12-14/`.
+
+- **The phase gate is not met.** G2 fails on E6, on both lanes and in both runs. All other hard gates pass. The CI job `scan-eval` therefore fails until Raghav decides; nothing was changed to make it pass.
+
+  | gate | miniature | real wheels |
+  |---|---|---|
+  | G1 zero `not_reachable` | pass | pass |
+  | G2 verdict, level, reason in the allowed sets | **fail: E6** | **fail: E6** |
+  | G3 E1b `path_proven`; no wrong final callee | pass | pass |
+  | G5 inventory | pass | pass |
+  | G6 zero network | pass (0 attempts) | not applicable |
+  | G7 malicious | pass | pass |
+  | G8 lead | pass | pass |
+
+- **E6.** Expected reason `NO_PATH_FOUND` or `PATH_TO_UNCONFIRMED_TARGET`; got `NAME_ESCAPE`. Verdict (`unknown`) and level (`module_imported_by_app`) are as expected. Cause: the vulnerable method `StaticFiles.lookup_path` is never called directly. Starlette 1.0.1 passes it by reference, `anyio.to_thread.run_sync(self.lookup_path, path)` (`starlette/staticfiles.py:117`, `:138`, `:149` in the wheel), and the engine reports a function passed by name as `NAME_ESCAPE` (D3, §4). That is the engine's designed answer and it is accurate here; §4's reason set did not foresee it. Choices: a dated amendment that adds `NAME_ESCAPE` to E6, followed by a new dated run, or an engine change. Not decided here.
+- **Rows on both lanes (run 2, identical on the two lanes).**
+
+  | row | result | verdict / level / reason |
+  |---|---|---|
+  | E1 | pass | unknown / `module_imported_by_app` / `PATH_TO_UNCONFIRMED_TARGET` |
+  | E1b | pass | reachable / `path_proven` / – |
+  | E1r | pass | unknown / `module_imported_by_app` / `NO_PATH_FOUND` |
+  | E2 | pass | unknown / `package_installed_not_imported` / `NOT_IMPORTED_BY_APP_CODE` |
+  | E3 | pass | unknown / `module_imported_by_app` / `NO_PATH_FOUND` |
+  | E3r | pass | unknown / `module_imported_by_app` / `LOW_CONFIDENCE_PATH` |
+  | E4 | pass | unknown / `no_target_symbol` / `NO_FIX_VERSION` |
+  | E4w, T5 | pass | unknown / `no_target_symbol` / `NO_WHEEL` |
+  | E5 | pass | unknown / `module_imported_by_app` / `NAME_ESCAPE` |
+  | E6 | **fail G2** | unknown / `module_imported_by_app` / `NAME_ESCAPE` |
+  | T1, T2, T3, T4, T6, T7 | pass | unknown / `package_installed_not_imported` / `NOT_IMPORTED_BY_APP_CODE` |
+  | T8 | pass | unknown / `module_imported_by_app` / `NO_PATH_FOUND` |
+  | M1, T9, T10 | pass | no findings; malicious list and lead as labelled |
+
+- **G3 rows: 1 of 5 is `path_proven`.** E1b: yes, final callee `anyio._core._subprocesses:open_process`, in `true_symbols`. The other four pass G2 only because `unknown` is allowed. In each of them the app does lead to the vulnerable function, and the scan does not find the path:
+  - **E1r: no.** The engine does not resolve a method called on `ChatOpenAI(...)`'s result. Its record names no fix commit, so even a path could not be `path_proven`.
+  - **E3r: no.** `XMLVerifier().verify(...)` is an unresolved call; the partial path ends at `?:verify`. `verify` is also not `high`: the fix commit's hunk does not match 4.0.4 exactly, because the release changed a neighbouring line too.
+  - **E5: no.** `urlize` calls the module-level instance `urlizer(...)`, and the engine makes no edge to `__call__`. `trim_punctuation` is in the fix commit but not named by the advisory, so it is `medium`.
+  - **T8: no.** `request.form` is a property read (A7). `MultiPartParser.parse` is in the fix commit but not named, so it is `medium`.
+
+  E1b reuses an advisory already measured on open-webui (§31 item 5), so this corpus holds no independent evidence of a proven path.
+- **G4 (18 findings, 5 distinct synthetic advisories among them).** Levels: `module_imported_by_app` 7, `package_installed_not_imported` 7, `no_target_symbol` 3, `path_proven` 1. Reasons: `NOT_IMPORTED_BY_APP_CODE` 7, `NO_PATH_FOUND` 3, `NAME_ESCAPE` 2, `NO_WHEEL` 2, `LOW_CONFIDENCE_PATH` 1, `NO_FIX_VERSION` 1, `PATH_TO_UNCONFIRMED_TARGET` 1, none 1. `SCAN_BUDGET` 0 and no `budget` gap.
+- **Label difference outside the gates.** M1: `closure_complete` is false, label true, on both lanes, as item 5 said it would be.
+- **Lane differences in run 1, fixed in the miniature.** None changed a pass or a fail. (a) E5: reason `NO_PATH_FOUND` on the miniature, `NAME_ESCAPE` on the real wheels. The stand-in had only `django/utils/html.py`'s own change; the real 4.2.14 also changes `Storage.save` and four other functions, and `Model.asave` passes `self.save` by reference. Those modules are now in the stand-in. (b) E1: the hand-written stand-in changed a helper, `_count_tokens`, that the real wheel does not have, which gave an extra target. E1, E2, T6 and T7 now use the stand-in cut from the real wheels. (c) T3: the stand-in's METADATA lacked sqlalchemy's `psycopg` extra, so `depended_on_by` was empty. After the fixes the lanes agree on every finding field, target, gap and evidence value. The real lane gave the same findings in both runs.
+- **Parity is now a test.** `eval/real_lane_outcome.json` records run 2's real-lane outcome per row and `tests/scan/test_s3_lane_parity.py` compares the miniature lane with it. It is a record, not a label: it holds E6's failing answer.
+- **Tests.** Full `pytest`: 1591 passed, 3 skipped (before S3: 1545 passed, 7 skipped). The skips are the two verbatim-member tests that need the lost snapshot, and the real-LLM module (no `GROQ_API_KEY`). `scripts/run_eval_suite.py`: 30/30.

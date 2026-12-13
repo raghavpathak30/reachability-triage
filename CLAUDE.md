@@ -46,9 +46,7 @@ not do is listed in the web UI bullet of NOT BUILT above. The web container
 resolves `api` once at nginx startup, so restart `web` after recreating `api`. The CI
 `web` job has run and passed on GitHub.
 Also not built (app scan): per-dist cached indexes; a closure-first fetch order; a
-dependency graph for requirements.txt or Poetry inputs; the §4
-eval corpus and a `scan-eval` CI job (S3: no workflow in `.github/workflows/`
-runs a scan); S4's product shell (no `pyproject.toml` or console script — the
+dependency graph for requirements.txt or Poetry inputs; S4's product shell (no `pyproject.toml` or console script — the
 CLI runs as `PYTHONPATH=src python -m reachability.cli scan`; no `db update`,
 SARIF, or exit-code policy for findings: exit 0 with output, 2 on error; the
 FastAPI/Postgres/LangGraph/web service is not archived); the advisory-to-symbol
@@ -114,6 +112,17 @@ in the uv.lock graph (`Inventory.dependency_graph`), each with its chain. It is 
 matched by import name = dist name only, so `pillow`/`PIL` is missed and an empty list
 does not prove there is no unseen importer. No open-webui finding has
 `DEPENDENCY_PIN_FIX`; only tests exercise it.
+
+App scan unit S3 (`DECISIONS.md` §35) is built: the §4 eval corpus (21 rows,
+`tests/fixtures/app_scan/eval/`), `scripts/run_scan_eval.py --lane=miniature|real` applying
+G1-G8, and the CI job `scan-eval` (`.github/workflows/tests.yml:66`, miniature lane, network
+blocked and counted). The real-wheel lane is run locally only: it downloads the wheels pinned in
+`eval/real_wheels.json`. **The gate is not met**: E6 fails G2 on both lanes (`NAME_ESCAPE`, not in
+its frozen reason set), so `scan-eval` exits 1 until Raghav decides. Of the five G3 rows only E1b is
+`path_proven`; E1r, E3r, E5 and T8 pass as `unknown`, so do not describe the corpus as showing
+that the scan finds those paths. Stand-ins are cut from the real wheels by
+`scripts/build_scan_standins.py`; `tests/scan/test_s3_lane_parity.py` holds the miniature lane to
+the recorded real-lane outcome. §4 is frozen.
 
 Live LLM API integration and content-hash caching, previously listed
 here, are now built — see the Phase 5 paragraph below and
