@@ -27,6 +27,13 @@ def _block_network(monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", _blocked)
 
 
+@pytest.fixture(autouse=True)
+def _isolate_user_cache(monkeypatch, tmp_path_factory):
+    base = tmp_path_factory.mktemp("usercache")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(base / "xdg"))
+    monkeypatch.setenv("LOCALAPPDATA", str(base / "local"))
+
+
 @pytest.fixture
 def snapshot_factory(tmp_path):
     """Build `tmp_path/<name>` zip from fixture record ids and/or dicts.
