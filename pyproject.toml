@@ -18,6 +18,8 @@ include = [
   "src/reachability/cli.py",
   "src/reachability/osvdb.py",
   "src/reachability/cachedir.py",
+  "src/reachability/cachelock.py",
+  "src/reachability/cacheclear.py",
   "src/reachability/snapshot_select.py",
   "src/reachability/scan",
   "src/reachability/index",
