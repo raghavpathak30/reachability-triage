@@ -182,3 +182,51 @@ def test_scan_never_imports_osvdb():
     )
     p = subprocess.run([sys.executable, "-I", "-c", code], env=_env(), capture_output=True, text=True)
     assert p.returncode == 0, p.stderr
+
+
+def _record_run_scan(monkeypatch):
+    from reachability.scan.inventory import ScanError
+
+    seen = {}
+
+    def fake(*a, **k):
+        seen.update(k)
+        raise ScanError("stop")
+
+    monkeypatch.setattr(cli, "run_scan", fake)
+    return seen
+
+
+def test_default_cache_used_for_wheels_without_wheel_dir(tmp_path, monkeypatch):
+    seen = _record_run_scan(monkeypatch)
+    cli.main(["scan", str(tmp_path), "--snapshot", "s/osv-pypi-2026-11-12.zip", "--snapshot-sha256", "a" * 64])
+    assert seen["cache_dir"] == Path(os.environ["XDG_CACHE_HOME"]) / "reachability"
+
+
+def test_explicit_cache_dir_used_for_wheels_with_wheel_dir(tmp_path, monkeypatch):
+    seen = _record_run_scan(monkeypatch)
+    cli.main(["scan", str(tmp_path), "--snapshot", "s/osv-pypi-2026-11-12.zip", "--snapshot-sha256", "a" * 64,
+              "--wheel-dir", str(tmp_path), "--cache-dir", str(tmp_path / "c")])
+    assert seen["cache_dir"] == tmp_path / "c"
+
+
+def test_wheel_dir_without_cache_dir_leaves_user_cache_empty(tmp_path, monkeypatch):
+    real_run_scan = cli.run_scan
+    seen = _record_run_scan(monkeypatch)
+    cli.main(["scan", str(tmp_path), "--snapshot", "s/osv-pypi-2026-11-12.zip", "--snapshot-sha256", "a" * 64,
+              "--wheel-dir", str(tmp_path)])
+    assert seen["cache_dir"] is None
+    r = mat.materialize_e1b(tmp_path / "real")
+    monkeypatch.setattr(cli, "run_scan", real_run_scan)
+    cli.main(["scan", str(r["app"]), "--snapshot", str(r["snapshot"]), "--snapshot-sha256", r["sha256"],
+              "--wheel-dir", str(r["wheels"]), "--format", "json"])
+    assert not (Path(os.environ["XDG_CACHE_HOME"]) / "reachability").exists()
+
+
+def test_cache_dir_shared_with_db_update(tmp_path, capsys):
+    r = mat.materialize_e1b(tmp_path)
+    cache = _cache_with_snapshot(tmp_path, r)
+    cli.main(["scan", str(r["app"]), "--cache-dir", str(cache), "--wheel-dir", str(r["wheels"]), "--format", "json"])
+    names = sorted(p.name for p in cache.iterdir())
+    assert r["snapshot"].name in names and r["snapshot"].name + ".sha256" in names
+    assert any(n.startswith("anyio-") and n.endswith("-r2") for n in names)

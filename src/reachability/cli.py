@@ -76,8 +76,10 @@ def _db_update(args: argparse.Namespace) -> int:
 
 
 def _scan(args: argparse.Namespace) -> int:
-    cache_dir = Path(args.cache_dir) if args.cache_dir else None
-    snapshot_dir = cache_dir if cache_dir is not None else _user_cache_dir()
+    explicit = Path(args.cache_dir) if args.cache_dir else None
+    # --wheel-dir without --cache-dir keeps a scratch wheel store: stand-in wheels must never enter the user cache.
+    cache_dir = explicit if explicit is not None else (None if args.wheel_dir else _user_cache_dir())
+    snapshot_dir = explicit if explicit is not None else _user_cache_dir()
     snapshot, sha = select_snapshot(
         snapshot_dir, Path(args.snapshot).expanduser() if args.snapshot else None, args.snapshot_sha256
     )

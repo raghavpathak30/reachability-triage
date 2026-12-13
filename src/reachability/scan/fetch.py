@@ -298,12 +298,30 @@ def _fetch_dist(
             return fd, [gap]
         (staging / "gaps.json").write_text(json.dumps({"unparsed": unparsed, "metadata_skipped": skipped}))
         (staging / "COMPLETE").write_text("ok\n")  # written last
+        # The cache is shared between runs: an entry that passes the vet is never replaced.
         if entry.exists():
+            current = _vet_entry(entry)
+            if current is not None:
+                return _kept(dist, version, chosen.filename, expected, entry, current)
+            (entry / "COMPLETE").unlink(missing_ok=True)
             shutil.rmtree(entry)
-        staging.rename(entry)
+        try:
+            staging.rename(entry)
+        except OSError:
+            current = _vet_entry(entry)
+            if current is None:
+                raise
+            return _kept(dist, version, chosen.filename, expected, entry, current)
     return (
         FetchedDist(dist, version, "fetched", chosen.filename, expected, entry / "tree"),
         _entry_gaps(dist, unparsed, skipped),
+    )
+
+
+def _kept(dist, version, filename, expected, entry, recorded):
+    return (
+        FetchedDist(dist, version, "fetched", filename, expected, entry / "tree"),
+        _entry_gaps(dist, recorded[0], recorded[1]),
     )
 
 
