@@ -6,6 +6,7 @@ from reachability.scan.reasons import (
     INCOMPLETE_CLOSURE_SENTENCE,
     PATH_PROVEN_TEMPLATES,
     TEMPLATES,
+    UNSEEN_IMPORTER_SENTENCE,
     ReasonCode,
     render_message,
     render_proven_message,
@@ -28,6 +29,7 @@ def test_banned_words_absent_from_templates_with_neutral_fill():
     texts = [render_message(c, **{n: "X" for n in _fields(TEMPLATES[c])}) for c in ReasonCode]
     texts += [render_proven_message(k, target="X", path="X") for k in PATH_PROVEN_TEMPLATES]
     texts.append(INCOMPLETE_CLOSURE_SENTENCE)
+    texts.append(UNSEEN_IMPORTER_SENTENCE.format(first="X"))
     for text in texts:
         assert not any(w in text.lower() for w in BANNED), text
         assert "{" not in text and "}" not in text

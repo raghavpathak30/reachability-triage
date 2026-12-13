@@ -25,7 +25,8 @@ def test_unimported_dist_is_level2_not_imported_code(tmp_path):
     (f,) = _run(_unimported(tmp_path)).findings
     assert (f.verdict, f.evidence_level, f.reason_code) == (
         "unknown", "package_installed_not_imported", "NOT_IMPORTED_BY_APP_CODE")
-    assert set(f.evidence) == {"closure_complete", "closure_gaps", "depended_on_by", "dist_entry_points"}
+    assert set(f.evidence) == {"closure_complete", "closure_gaps", "depended_on_by", "dist_entry_points",
+                               "possible_unseen_importers", "dependency_graph"}  # the last two: §34 item 2
     assert f.path is None and f.partial_path is None
     assert "does not import `lib`" in f.message
 
