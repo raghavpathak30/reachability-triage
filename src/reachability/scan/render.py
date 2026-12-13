@@ -2,6 +2,7 @@ import json
 from typing import Any
 
 from reachability.scan.models import ScanResult
+from reachability.scan.rank import ranked
 from reachability.scan.reasons import ReasonCode
 from reachability.scan.textsafe import strip_control, strip_control_line
 
@@ -40,7 +41,7 @@ def to_json_dict(result: ScanResult) -> dict[str, Any]:
         "inventory": {"lockfile": result.lockfile, "hint": result.hint, "packages": result.packages},
         "malicious": result.malicious,
         "summary": {"verdicts": verdicts, "reasons": dict(sorted(reasons.items())), "evidence": evidence},
-        "findings": [f.to_dict() for f in result.findings],
+        "findings": ranked([f.to_dict() for f in result.findings]),
         "gaps": [g.to_dict() for g in result.gaps],
         "stats": result.stats,
         "timings": result.timings,
