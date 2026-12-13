@@ -523,8 +523,8 @@ Every gate includes:
 
 ### A6: Eval corpus and CI gate
 
-- **Status (13 Dec 2026):** built and run (DECISIONS §35). **Gate not met:** G2 fails on E6 on both
-  lanes; every other hard gate passes.
+- **Status (13 Dec 2026):** built and run (DECISIONS §35, §36). The first run failed G2 on E6 on
+  both lanes. After a one-time label exception for E6, approved after that run, every hard gate passes.
 - The fixtures and labels frozen in §4, `scripts/run_scan_eval.py`, and the
   CI job `scan-eval` (miniature lane).
 - **Gate:** the §4 rules applied verbatim on **both** lanes and reported.

@@ -1964,3 +1964,60 @@ Approved by Raghav on 13 Dec 2026, after the eval had been run and had failed. �
 2. **Why.** In the real Starlette 1.0.1 wheel, `StaticFiles` does not call the vulnerable `lookup_path` (`starlette/staticfiles.py:154`). It passes `self.lookup_path` by reference to `anyio.to_thread.run_sync`, at `starlette/staticfiles.py:117`, `:138` and `:149`. `NAME_ESCAPE` is the registry's code for a function passed by name; its message is "`{target}` is passed around by name, so it may be called indirectly." (`src/reachability/scan/reasons.py:107`). That is true here and does not overclaim: the verdict stays `unknown`. The set was written without reading how Starlette calls the method.
    - **What this costs.** The label was widened to admit an answer already seen, so E6 passing after this is not independent evidence for the scan. Run 1's failure (§35 Results) is the pre-registered result for E6.
 3. **T5 is not a post-run change.** The switch from the synthetic `mailguard` to the real `emails` 1.1.3 is in the step-1 amendment commit `d36f577` (13 Dec 2026, 21:23): §35 item 5, §4's Amendment record, and the pin in `eval/real_wheels.json`. T5's fixture files followed in `a3dc135` (21:30:04), the commit run 1 was made on; run 1's first output is from 21:30:08. Every run on both lanes used `emails` 1.1.3 with dkimpy 1.1.8, read from the `packages` list in the saved outputs; no A6 run used `mailguard`. T5 stays in the §35 amendment.
+4. **Where the four reported G3 rows stop.** Report only; no code change. Method as in §29 Measurement 3: the index, link edges and entrypoints are the scan's own, on the real wheels, and the confident BFS is the scan's (LOW edges excluded). Script `scripts/walk.py`, output `outputs/walk.txt`, in `~/reachability-research/s3-2026-12-14/`. Line numbers without a file are in the installed wheel's module.
+   - **E1r** (langchain-openai 1.1.13; true symbol `langchain_openai.chat_models.base:_url_to_size`). 21 modules, 1,273 edges, 4 nodes reached. Last node reached: the class node `langchain_openai.chat_models.base:ChatOpenAI` (from `main:main`, `main.py:15`, medium `reexport_alias`, so the re-export is not what stops it). **First node not reached: `BaseChatOpenAI.get_num_tokens_from_messages`.** Why: LOW unresolved method call. `ChatOpenAI(...).get_num_tokens_from_messages(...)` at `main.py:15` is only `?:get_num_tokens_from_messages` (`unresolved_attribute`), because the receiver is the result of a call. No second stop: that method has a high edge to `_url_to_size` (line 1915, `module_scope`).
+   - **E3r** (signxml 4.0.3; true symbol `signxml.verifier:XMLVerifier.verify`). 14 modules, 766 edges, 4 nodes reached. Last node reached: the class node `signxml.verifier:XMLVerifier` (high `import_alias`, `main.py:6`). **First node not reached: `XMLVerifier.verify`, the true symbol itself.** Why: LOW unresolved method call, the same shape as E1r: `XMLVerifier().verify(...)` at `main.py:6` is only `?:verify` (`unresolved_attribute`). No second stop.
+   - **E5** (Django 4.2.13; true symbols `django.utils.html:Urlizer.trim_punctuation` and `django.utils.html:urlize`). 872 modules, 35,389 edges, 3 nodes reached. Last node reached: `django.utils.html:urlize` (high `import_alias`, `main.py:5`). **First node not reached: `Urlizer.__call__`.** Why: something else, a call of a module-level instance. `urlizer = Urlizer()` is at line 386 and `urlizer(...)` at line 391 is only `?:urlizer` (LOW, `unresolved_name`). The `module_singleton` link rule covers `x.method()`, not `x()` (`src/reachability/scan/link.py:386-393`). No second stop: `__call__` to `handle_word` (line 265) and `handle_word` to `trim_punctuation` (line 289) exist as medium `self_mro` edges.
+     - `urlize` is itself in `true_symbols` and the BFS does reach it. It gives no path because 4.2.14 did not change `urlize`, so it is not a target; the targets are the six changed functions. §35 Results does not say this.
+   - **T8** (Werkzeug 3.0.5, Flask 3.0.3; true symbol `werkzeug.formparser:MultiPartParser.parse`). 77 modules, 4,964 edges, 1 node reached. Last node reached: the entrypoint `main:submit`, which has 0 out-edges. **First node not reached: `werkzeug.wrappers.request:Request.form`.** Why: something else, a property read. `request.form["name"]` at `main.py:8` is not a call, so there is no edge at all, not even a LOW one. Three more stops would apply after it: `parser.parse(...)` in `Request._load_form_data` (`werkzeug/wrappers/request.py:268`) is LOW `?:parse`; `parse_func(...)` in `FormDataParser.parse` (`werkzeug/formparser.py:242`) is LOW `?:parse_func`; and `parser.parse(...)` in `FormDataParser._parse_multipart` (`werkzeug/formparser.py:267`) is LOW `?:parse`. The hop from `Request.form` to `Request._load_form_data` exists (medium `self_mro`, line 442).
+   - **What this shows.** Two rows stop at a method called on a constructor's result (E1r, E3r), one at a call of a module-level instance (E5), one at a property read (T8). None stops at a re-export alias or at a class node with no edge to `__init__`, the two other patterns of §29. One resolved call would complete the path in E1r, E3r and E5; T8 needs four. A complete path would still not be `path_proven` in any of the four today: `_url_to_size`, `verify`, `trim_punctuation` and `MultiPartParser.parse` are all `medium` targets, so the answer would be `PATH_TO_UNCONFIRMED_TARGET`.
+5. **Runs side by side.** Three runs, not two. §35 already had two before this exception, and their numbers are kept. Run 3 is the dated run made after it. All on 13 Dec 2026.
+
+   | run | commit | what changed since the run before | miniature | real wheels |
+   |---|---|---|---|---|
+   | 1 (official first result) | `a3dc135` | – | **fail: G2 on E6** | **fail: G2 on E6** |
+   | 2 | `e881e76` | stand-ins for E1, E5, T3 made to match the real wheels | **fail: G2 on E6** | **fail: G2 on E6** |
+   | 3 | `e662c73` | E6's allowed set (item 1) | pass | pass |
+
+   Gates:
+
+   | gate | run 1 miniature | run 1 real | run 2 miniature | run 2 real | run 3 miniature | run 3 real |
+   |---|---|---|---|---|---|---|
+   | G1 zero `not_reachable` | pass | pass | pass | pass | pass | pass |
+   | G2 allowed sets | **fail: E6** | **fail: E6** | **fail: E6** | **fail: E6** | pass | pass |
+   | G3 E1b `path_proven`; no wrong final callee | pass | pass | pass | pass | pass | pass |
+   | G4 (reported) `NAME_ESCAPE` / `NO_PATH_FOUND`, the only counts that differ | 1 / 4 | 2 / 3 | 2 / 3 | 2 / 3 | 2 / 3 | 2 / 3 |
+   | G5 inventory | pass | pass | pass | pass | pass | pass |
+   | G6 zero network | pass | n/a | pass | n/a | pass | n/a |
+   | G7 malicious | pass | pass | pass | pass | pass | pass |
+   | G8 lead | pass | pass | pass | pass | pass | pass |
+
+   Rows, with the reason code:
+
+   | row | run 1 miniature | run 1 real | run 2 miniature | run 2 real | run 3 miniature | run 3 real |
+   |---|---|---|---|---|---|---|
+   | E1 | pass, `PATH_TO_UNCONFIRMED_TARGET` | pass, `PATH_TO_UNCONFIRMED_TARGET` | pass, `PATH_TO_UNCONFIRMED_TARGET` | pass, `PATH_TO_UNCONFIRMED_TARGET` | pass, `PATH_TO_UNCONFIRMED_TARGET` | pass, `PATH_TO_UNCONFIRMED_TARGET` |
+   | E1b | pass, `path_proven` | pass, `path_proven` | pass, `path_proven` | pass, `path_proven` | pass, `path_proven` | pass, `path_proven` |
+   | E1r | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` |
+   | E2 | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` |
+   | E3 | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` |
+   | E3r | pass, `LOW_CONFIDENCE_PATH` | pass, `LOW_CONFIDENCE_PATH` | pass, `LOW_CONFIDENCE_PATH` | pass, `LOW_CONFIDENCE_PATH` | pass, `LOW_CONFIDENCE_PATH` | pass, `LOW_CONFIDENCE_PATH` |
+   | E4 | pass, `NO_FIX_VERSION` | pass, `NO_FIX_VERSION` | pass, `NO_FIX_VERSION` | pass, `NO_FIX_VERSION` | pass, `NO_FIX_VERSION` | pass, `NO_FIX_VERSION` |
+   | E4w | pass, `NO_WHEEL` | pass, `NO_WHEEL` | pass, `NO_WHEEL` | pass, `NO_WHEEL` | pass, `NO_WHEEL` | pass, `NO_WHEEL` |
+   | E5 | pass, `NO_PATH_FOUND` | pass, `NAME_ESCAPE` | pass, `NAME_ESCAPE` | pass, `NAME_ESCAPE` | pass, `NAME_ESCAPE` | pass, `NAME_ESCAPE` |
+   | E6 | **fail G2**, `NAME_ESCAPE` | **fail G2**, `NAME_ESCAPE` | **fail G2**, `NAME_ESCAPE` | **fail G2**, `NAME_ESCAPE` | pass, `NAME_ESCAPE` | pass, `NAME_ESCAPE` |
+   | M1 | pass, no findings | pass, no findings | pass, no findings | pass, no findings | pass, no findings | pass, no findings |
+   | T1 | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` |
+   | T2 | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` |
+   | T3 | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` |
+   | T4 | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` |
+   | T5 | pass, `NO_WHEEL` | pass, `NO_WHEEL` | pass, `NO_WHEEL` | pass, `NO_WHEEL` | pass, `NO_WHEEL` | pass, `NO_WHEEL` |
+   | T6 | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` |
+   | T7 | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` | pass, `NOT_IMPORTED_BY_APP_CODE` |
+   | T8 | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` | pass, `NO_PATH_FOUND` |
+   | T9 | pass, no findings | pass, no findings | pass, no findings | pass, no findings | pass, no findings | pass, no findings |
+   | T10 | pass, no findings | pass, no findings | pass, no findings | pass, no findings | pass, no findings | pass, no findings |
+
+   The real lane gave the same findings in all three runs. E6's answer is `NAME_ESCAPE` in all six; only the allowed set moved. E5's change on the miniature is the stand-in fix of §35. In run 3 the two lanes agree on every row.
+6. **Gate.** With this exception, every hard gate passes on both lanes in run 3, and `scripts/run_scan_eval.py` exits 0. Say it as: the corpus failed G2 on E6 at its first run and passes after a disclosed label exception. Do not say it passed as pre-registered. Of the five G3 rows, one is `path_proven` (E1b).
+7. **Tests.** Full `pytest`: 1591 passed, 3 skipped, the same three as in §35. `scripts/run_eval_suite.py`: 30/30.

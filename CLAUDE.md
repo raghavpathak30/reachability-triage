@@ -117,8 +117,10 @@ App scan unit S3 (`DECISIONS.md` §35) is built: the §4 eval corpus (21 rows,
 `tests/fixtures/app_scan/eval/`), `scripts/run_scan_eval.py --lane=miniature|real` applying
 G1-G8, and the CI job `scan-eval` (`.github/workflows/tests.yml:66`, miniature lane, network
 blocked and counted). The real-wheel lane is run locally only: it downloads the wheels pinned in
-`eval/real_wheels.json`. **The gate is not met**: E6 fails G2 on both lanes (`NAME_ESCAPE`, not in
-its frozen reason set), so `scan-eval` exits 1 until Raghav decides. Of the five G3 rows only E1b is
+`eval/real_wheels.json`. The first run **failed** G2 on E6 on
+both lanes; every hard gate passes only after a one-time label exception for E6 that Raghav
+approved after that run (`DECISIONS.md` §36), so never describe the corpus as passing as
+pre-registered. Of the five G3 rows only E1b is
 `path_proven`; E1r, E3r, E5 and T8 pass as `unknown`, so do not describe the corpus as showing
 that the scan finds those paths. Stand-ins are cut from the real wheels by
 `scripts/build_scan_standins.py`; `tests/scan/test_s3_lane_parity.py` holds the miniature lane to
