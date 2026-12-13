@@ -152,9 +152,16 @@ def run_scan(
     progress: Callable[[str], None] | None = None,
 ) -> ScanResult:
     t0 = clock()
+
+    def note(text: str) -> None:
+        if progress is not None:
+            progress(text)
+
     snapshot = load_snapshot(Path(snapshot_path), snapshot_sha256)
+    note(f"snapshot loaded: {snapshot.records_loaded} records, as of {snapshot.date.isoformat()}")
     inventory = build_inventory(Path(root), member=member)
     report = build_report(inventory, snapshot)
+    note("inventory built")
     app_dir = Path(root) / (inventory.app_root or ".")
     input_stats = check_app_input(app_dir)  # before any fetch (DECISIONS §32 item 6)
     gaps: list[Gap] = []
@@ -186,11 +193,13 @@ def run_scan(
         matched_pairs = [dv for dv in pinned if dv[0] in matched]
         rest_pairs = [dv for dv in pinned if dv[0] not in matched]
         from_cache = offline and not isinstance(fetcher, LocalDirFetcher)
+        note(f"fetching {len(matched_pairs)} installed wheels")
         fetched = fetch_dists(
             matched_pairs, fetcher, store, locks=locks, req_hashes=req_hashes, budget=budget, offline=from_cache
         )
         installed_gaps = list(fetched.gaps)  # gaps about installed wheels only, not first-fixed ones
         fix_fetched: dict[tuple[str, str], FetchedDist] = {}
+        note("fetching first-fixed wheels")
         for m in sorted(report.findings, key=lambda m: (m.dist, m.version, m.fixed_in)):
             dist = canonicalize_name(m.dist)
             fd = fetched.dists.get((dist, m.version))
@@ -199,6 +208,7 @@ def run_scan(
             ffd, fgaps = fetch_dist(dist, m.fixed_in, fetcher, store, budget=budget, offline=from_cache)
             fix_fetched[(dist, m.fixed_in)] = ffd
             fetched.gaps.extend(fgaps)
+        note(f"fetching {len(rest_pairs)} remaining wheels")
         rest = fetch_dists(
             rest_pairs, fetcher, store, locks=locks, req_hashes=req_hashes, budget=budget, offline=from_cache
         )
@@ -212,6 +222,7 @@ def run_scan(
         t_fix = clock()
         if diff_fetcher is None and isinstance(fetcher, LocalDirFetcher):
             diff_fetcher = LocalDiffDir(fetcher.wheel_dir / "fix-commits")
+        note("fetching fix-commit diffs")
         fix = FixContext(
             DiffStore(
                 store, diff_fetcher, clock=clock,
@@ -225,10 +236,12 @@ def run_scan(
         t_comb = clock()
         analysis_start = t_comb
         dists = {d: fd.root for (d, _v), fd in fetched.dists.items() if fd.status == "fetched" and fd.root}
+        note("building combined index")
         combined = build_combined(app_dir, dists, Path(scratch.name))
         gaps.extend(combined.gaps)
         combine_seconds = clock() - t_comb
         try:
+            note("computing import closure")
             closure = compute_closure(combined)
             gaps.extend(closure.gaps)
             metas = {
@@ -237,6 +250,7 @@ def run_scan(
                 if fd.status == "fetched" and fd.root
             }
             skipped_meta = {g.dist for g in fetched.gaps if g.kind == "metadata_skipped"}
+            note("analysing advisories")
             findings, stats_extra, targets_seconds, query_seconds = _analyse(
                 report.findings, snapshot, fetched, fix_fetched, combined, clock,
                 analysis_start, analysis_seconds, max_advisories, fix, closure, metas, skipped_meta,
@@ -307,6 +321,7 @@ def run_scan(
     }
     n_closure_gaps = closure_gaps(gaps)
     findings = [_finalize_level2(f, n_closure_gaps) for f in findings]
+    note("done")
     return ScanResult(
         snapshot_date=snapshot.date.isoformat(),
         snapshot_sha256=snapshot.sha256,

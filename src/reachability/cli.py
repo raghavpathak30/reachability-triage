@@ -56,6 +56,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="exit 1 when a finding has this verdict (reachable, or also reachable_only_from_tests); "
         "any malicious-package entry also gives exit 1 unless never; exit 0 does not cover malicious packages",
     )
+    scan.add_argument("--verbose", action="store_true", help="write progress lines to stderr")
     scan.add_argument("--offline", action="store_true", help="make no network request; use only the cache")
     scan.add_argument("--max-deps", type=_positive_int, default=None, help="distribution cap (default 150)")
     scan.add_argument(
@@ -130,6 +131,14 @@ def _cache_clear(args: argparse.Namespace) -> int:
     return 0
 
 
+def _progress(text: str) -> None:
+    # A broken or closed stderr must not end a good scan.
+    try:
+        sys.stderr.write(strip_control_line(text) + "\n")
+    except (OSError, ValueError):
+        pass
+
+
 def _limits(args: argparse.Namespace) -> dict:
     limits: dict = {}
     if args.max_deps is not None:
@@ -168,6 +177,7 @@ def _scan(args: argparse.Namespace) -> int:
             cache_dir=cache_dir,
             **_limits(args),
             offline=args.offline,
+            progress=_progress if args.verbose else None,
             diff_fetcher=diff_fetcher,
         )
     reconfigure = getattr(sys.stdout, "reconfigure", None)
