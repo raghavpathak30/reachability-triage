@@ -23,13 +23,21 @@ from reachability.scan.fixcommit import (
     parse_diff,
     usable_commits,
 )
-from reachability.scan.fetch import Fetcher, FetchBudget, LocalDirFetcher, fetch_dist, fetch_dists
+from reachability.scan.fetch import (
+    OFFLINE_REASON,
+    Fetcher,
+    FetchBudget,
+    LocalDirFetcher,
+    fetch_dist,
+    fetch_dists,
+)
 from reachability.scan.inventory import TARGET_ENV, Status, build_inventory
 from reachability.scan.lock_wheels import read_lock_wheels
 from reachability.scan.models import FetchedDist, Finding, Gap, ScanResult, Target, closure_gaps
 from reachability.scan.query import QueryContext, derive_reason, exact_lookup, format_path, make_context, unconfirmed_lookup
 from reachability.scan.reasons import (
     ALLOWED_LEVELS,
+    OFFLINE_MISS_MESSAGE,
     EvidenceLevel,
     TEMPLATES,
     ReasonCode,
@@ -177,7 +185,10 @@ def run_scan(
         }
         matched_pairs = [dv for dv in pinned if dv[0] in matched]
         rest_pairs = [dv for dv in pinned if dv[0] not in matched]
-        fetched = fetch_dists(matched_pairs, fetcher, store, locks=locks, req_hashes=req_hashes, budget=budget)
+        from_cache = offline and not isinstance(fetcher, LocalDirFetcher)
+        fetched = fetch_dists(
+            matched_pairs, fetcher, store, locks=locks, req_hashes=req_hashes, budget=budget, offline=from_cache
+        )
         installed_gaps = list(fetched.gaps)  # gaps about installed wheels only, not first-fixed ones
         fix_fetched: dict[tuple[str, str], FetchedDist] = {}
         for m in sorted(report.findings, key=lambda m: (m.dist, m.version, m.fixed_in)):
@@ -185,10 +196,12 @@ def run_scan(
             fd = fetched.dists.get((dist, m.version))
             if m.fixed_in == NO_FIX or fd is None or fd.status != "fetched" or (dist, m.fixed_in) in fix_fetched:
                 continue
-            ffd, fgaps = fetch_dist(dist, m.fixed_in, fetcher, store, budget=budget)
+            ffd, fgaps = fetch_dist(dist, m.fixed_in, fetcher, store, budget=budget, offline=from_cache)
             fix_fetched[(dist, m.fixed_in)] = ffd
             fetched.gaps.extend(fgaps)
-        rest = fetch_dists(rest_pairs, fetcher, store, locks=locks, req_hashes=req_hashes, budget=budget)
+        rest = fetch_dists(
+            rest_pairs, fetcher, store, locks=locks, req_hashes=req_hashes, budget=budget, offline=from_cache
+        )
         fetched.dists.update(rest.dists)
         fetched.gaps.extend(rest.gaps)
         installed_gaps.extend(rest.gaps)
@@ -375,8 +388,8 @@ def _leveled(f: Finding, m: MatchResult, closure: Closure, cnt, indexed: set) ->
             "import_chain": chain,
         }
         fields = {"dist": f.dist, "version": f.version}
-    return dataclasses.replace(
-        f, evidence_level=level, evidence=evidence, message=_render(code, fields))
+    message = OFFLINE_MISS_MESSAGE if f.detail == OFFLINE_REASON else _render(code, fields)
+    return dataclasses.replace(f, evidence_level=level, evidence=evidence, message=message)
 
 
 def _render(code: ReasonCode, fields: dict[str, str]) -> str:
@@ -479,6 +492,8 @@ def _analyse(matches, snapshot, fetched, fix_fetched, combined: CombinedIndex, c
         if fd is not None and fd.status == "budget":
             return done(m, identity, ReasonCode.SCAN_BUDGET,
                         f"installed wheel {dist}=={m.version} not fetched: {fd.reason or 'fetch budget reached'}")
+        if fd is not None and fd.status == "not_fetched_offline":
+            return done(m, identity, ReasonCode.NO_CANDIDATE, OFFLINE_REASON)
         if fd is not None and fd.error:
             return done(m, identity, ReasonCode.NO_CANDIDATE,
                         f"fetch failed: {fd.error} during installed wheel fetch")
@@ -524,6 +539,8 @@ def _analyse(matches, snapshot, fetched, fix_fetched, combined: CombinedIndex, c
                 return done(m, identity, ReasonCode.SCAN_BUDGET,
                             f"fix wheel {dist}=={m.fixed_in} not fetched: {fix_cut[fkey]}")
             ffd = fix_fetched[fkey]
+            if ffd.status == "not_fetched_offline":
+                return done(m, identity, ReasonCode.NO_CANDIDATE, OFFLINE_REASON)
             if ffd.error:
                 return done(m, identity, ReasonCode.NO_CANDIDATE,
                             f"fetch failed: {ffd.error} during fix wheel fetch ({dist}=={m.fixed_in})")
