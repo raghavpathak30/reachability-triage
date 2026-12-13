@@ -1,24 +1,27 @@
 import argparse
+import os
 import sys
 from pathlib import Path
 
+from reachability.cachedir import default_cache_dir
 from reachability.scan.fetch import LocalDirFetcher, PyPIFetcher
 from reachability.scan.fixcommit import GitHubDiffFetcher, LocalDiffDir
 from reachability.scan.inventory import ScanError
 from reachability.scan.pipeline import run_scan
 from reachability.scan.render import render_json, render_text
 from reachability.scan.textsafe import strip_control_line
-
-REFERENCE_SHA256 = "c7ea4e15b83912960fc5cbd42c6003dd630e422ec4dfbfc4ed19445573e1b08c"
+from reachability.snapshot_select import select_snapshot
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="reachability")
+    parser = argparse.ArgumentParser(prog="reachability", allow_abbrev=False)
     sub = parser.add_subparsers(dest="command", required=True)
-    scan = sub.add_parser("scan", help="scan an application directory against an OSV snapshot")
+    scan = sub.add_parser(
+        "scan", allow_abbrev=False, help="scan an application directory against an OSV snapshot"
+    )
     scan.add_argument("dir")
-    scan.add_argument("--snapshot", required=True)
-    scan.add_argument("--snapshot-sha256", default=REFERENCE_SHA256)
+    scan.add_argument("--snapshot", default=None)
+    scan.add_argument("--snapshot-sha256", default=None)
     scan.add_argument("--member", default=None)
     scan.add_argument("--format", choices=["text", "json"], default="text")
     scan.add_argument("--cache-dir", default=None)
@@ -26,29 +29,66 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+def _error(exc: BaseException, unexpected: bool = False) -> int:
+    kind = "unexpected " if unexpected else ""
     try:
-        fetcher = LocalDirFetcher(Path(args.wheel_dir)) if args.wheel_dir else PyPIFetcher()
-        result = run_scan(
-            Path(args.dir),
-            Path(args.snapshot).expanduser(),
-            args.snapshot_sha256,
-            fetcher,
-            member=args.member,
-            cache_dir=Path(args.cache_dir) if args.cache_dir else None,
-            diff_fetcher=(
-                LocalDiffDir(Path(args.wheel_dir) / "fix-commits") if args.wheel_dir else GitHubDiffFetcher()
-            ),
-        )
-    except (ScanError, OSError) as exc:
-        sys.stderr.write(strip_control_line(f"error: {type(exc).__name__}: {exc}") + "\n")
-        return 2
-    except Exception as exc:
-        sys.stderr.write(strip_control_line(f"error: unexpected {type(exc).__name__}: {exc}") + "\n")
-        return 2
-    sys.stdout.write(render_json(result) if args.format == "json" else render_text(result))
+        sys.stderr.write(strip_control_line(f"error: {kind}{type(exc).__name__}: {exc}") + "\n")
+    except OSError:
+        pass
+    return 2
+
+
+def _write_stdout(text: str) -> None:
+    try:
+        sys.stdout.write(text)
+        sys.stdout.flush()
+    except OSError:
+        # Point fd 1 at devnull so the interpreter's shutdown flush cannot turn the exit code into 120.
+        try:
+            os.dup2(os.open(os.devnull, os.O_WRONLY), 1)
+        except OSError:
+            pass
+        raise
+
+
+def _scan(args: argparse.Namespace) -> int:
+    cache_dir = Path(args.cache_dir) if args.cache_dir else None
+    snapshot_dir = cache_dir if cache_dir is not None else default_cache_dir(os.environ, sys.platform, Path.home())
+    snapshot, sha = select_snapshot(
+        snapshot_dir, Path(args.snapshot).expanduser() if args.snapshot else None, args.snapshot_sha256
+    )
+    fetcher = LocalDirFetcher(Path(args.wheel_dir)) if args.wheel_dir else PyPIFetcher()
+    result = run_scan(
+        Path(args.dir),
+        snapshot,
+        sha,
+        fetcher,
+        member=args.member,
+        cache_dir=cache_dir,
+        diff_fetcher=(
+            LocalDiffDir(Path(args.wheel_dir) / "fix-commits") if args.wheel_dir else GitHubDiffFetcher()
+        ),
+    )
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if reconfigure is not None:
+        reconfigure(errors="backslashreplace")
+    _write_stdout(render_json(result) if args.format == "json" else render_text(result))
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        args = build_parser().parse_args(argv)
+    except SystemExit as exc:
+        return exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 2)
+    try:
+        return _scan(args)
+    except KeyboardInterrupt:
+        return _error(KeyboardInterrupt("interrupted"))
+    except (ScanError, OSError) as exc:
+        return _error(exc)
+    except Exception as exc:
+        return _error(exc, unexpected=True)
 
 
 if __name__ == "__main__":
