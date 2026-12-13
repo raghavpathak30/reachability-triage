@@ -1,0 +1,6 @@
+M jinja2 10
+M werkzeug 15
+M union ['jinja2', 'werkzeug'] 25
+lead 2 packages are not pinned; they have 25 known advisories (any version). Pin them to check.
+T10 records 50; new records 54; manifest entries 82
+c7ea4e15 records: 23 byte-identical in 465c2bcd, 0 not

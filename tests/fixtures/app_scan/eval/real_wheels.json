@@ -1,0 +1,345 @@
+{
+ "resolved": "2026-12-13",
+ "source": "https://pypi.org/pypi/<dist>/<version>/json, one wheel per release picked by reachability.scan.wheel_select.choose_wheel (target cp313-manylinux_x86_64)",
+ "wheels": {
+  "anyio==4.14.0": {
+   "filename": "anyio-4.14.0-py3-none-any.whl",
+   "sha256": "dd9b7a2a9799ed6552fde617b2c5df02b7fdd7d88392fc48101e51bae46164d9",
+   "url": "https://files.pythonhosted.org/packages/ba/16/9826f089383c593cdfc4a6e5aca94d9e91ae1692c57af82c3b2aa5e810f7/anyio-4.14.0-py3-none-any.whl"
+  },
+  "anyio==4.14.2": {
+   "filename": "anyio-4.14.2-py3-none-any.whl",
+   "sha256": "9f505dda5ac9f0c8309b5e8bd445a8c2bf7246f3ce950121e45ea15bc41d1494",
+   "url": "https://files.pythonhosted.org/packages/da/35/f2287558c17e29fafc8ef3daf819bb9834061cfa43bff8014f7df7f63bdc/anyio-4.14.2-py3-none-any.whl"
+  },
+  "click==8.1.7": {
+   "filename": "click-8.1.7-py3-none-any.whl",
+   "sha256": "ae74fb96c20a0277a1d615f1e4d73c8414f5a98db8b799a7931d1582f3390c28",
+   "url": "https://files.pythonhosted.org/packages/00/2e/d53fa4befbf2cfa713304affc7ca780ce4fc1fd8710527771b58311a3229/click-8.1.7-py3-none-any.whl"
+  },
+  "django==4.2.13": {
+   "filename": "Django-4.2.13-py3-none-any.whl",
+   "sha256": "a17fcba2aad3fc7d46fdb23215095dbbd64e6174bf4589171e732b18b07e426a",
+   "url": "https://files.pythonhosted.org/packages/21/b3/7b72ea66fa18c3e4c9b686fc2fe65b675c37a64574add5d6cfaeb1e06a28/Django-4.2.13-py3-none-any.whl"
+  },
+  "django==4.2.14": {
+   "filename": "Django-4.2.14-py3-none-any.whl",
+   "sha256": "3ec32bc2c616ab02834b9cac93143a7dc1cdcd5b822d78ac95fc20a38c534240",
+   "url": "https://files.pythonhosted.org/packages/70/be/04a395243beed12454c0b9652686f9e8abf11d57ba23213e5bcabdceb7a6/Django-4.2.14-py3-none-any.whl"
+  },
+  "django==4.2.17": {
+   "filename": "Django-4.2.17-py3-none-any.whl",
+   "sha256": "3a93350214ba25f178d4045c0786c61573e7dbfa3c509b3551374f1e11ba8de0",
+   "url": "https://files.pythonhosted.org/packages/5e/85/457360cb3de496382e35db4c2af054066df5c40e26df31400d0109a0500c/Django-4.2.17-py3-none-any.whl"
+  },
+  "djangorestframework==3.15.2": {
+   "filename": "djangorestframework-3.15.2-py3-none-any.whl",
+   "sha256": "2b8871b062ba1aefc2de01f773875441a961fefbf79f5eed1e32b2f096944b20",
+   "url": "https://files.pythonhosted.org/packages/7c/b6/fa99d8f05eff3a9310286ae84c4059b08c301ae4ab33ae32e46e8ef76491/djangorestframework-3.15.2-py3-none-any.whl"
+  },
+  "dkimpy==1.1.8": {
+   "no_wheel": "PyPI has only an sdist for this version"
+  },
+  "emails==1.1.3": {
+   "filename": "emails-1.1.3-py3-none-any.whl",
+   "sha256": "54e3fb6e93c0e687d94afd3e40d21994554e4eca85ea22239d715a72d5199f59",
+   "url": "https://files.pythonhosted.org/packages/e0/67/c60e8b25bc0134b6b8de84e99c576bbb87060e854ea2f27c51e8a8f405df/emails-1.1.3-py3-none-any.whl"
+  },
+  "fastapi==0.115.6": {
+   "filename": "fastapi-0.115.6-py3-none-any.whl",
+   "sha256": "e9240b29e36fa8f4bb7290316988e90c381e5092e0cbe84e7818cc3713bcf305",
+   "url": "https://files.pythonhosted.org/packages/52/b3/7e4df40e585df024fac2f80d1a2d579c854ac37109675db2b0cc22c0bb9e/fastapi-0.115.6-py3-none-any.whl"
+  },
+  "flask==3.0.3": {
+   "filename": "flask-3.0.3-py3-none-any.whl",
+   "sha256": "34e815dfaa43340d1d15a5c3a02b8476004037eb4840b34910c6e21679d288f3",
+   "url": "https://files.pythonhosted.org/packages/61/80/ffe1da13ad9300f87c93af113edd0638c75138c42a0994becfacac078c06/flask-3.0.3-py3-none-any.whl"
+  },
+  "httptools==0.6.4": {
+   "filename": "httptools-0.6.4-cp313-cp313-manylinux_2_5_x86_64.manylinux1_x86_64.manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+   "sha256": "4d87b29bd4486c0093fc64dea80231f7c7f7eb4dc70ae394d70a495ab8436071",
+   "url": "https://files.pythonhosted.org/packages/af/71/ee32fd358f8a3bb199b03261f10921716990808a675d8160b5383487a317/httptools-0.6.4-cp313-cp313-manylinux_2_5_x86_64.manylinux1_x86_64.manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
+  },
+  "langchain-openai==1.1.13": {
+   "filename": "langchain_openai-1.1.13-py3-none-any.whl",
+   "sha256": "54ba1e9f2f0f428aeea68271a87823a0a1b22360283990a713c731d2ef7da926",
+   "url": "https://files.pythonhosted.org/packages/6e/d1/ca789988897096883289f9597ee653574b67b4b2a8f40bc306dfd73742d5/langchain_openai-1.1.13-py3-none-any.whl"
+  },
+  "langchain-openai==1.1.14": {
+   "filename": "langchain_openai-1.1.14-py3-none-any.whl",
+   "sha256": "cb525d2011f9813fc15a7dcfd4bca5b87badcbcb2c113a7fbe45d1b8a1bbb69c",
+   "url": "https://files.pythonhosted.org/packages/0b/fa/8c33befbc0cf81b21371cc1dab4e7bf94a80b8116194f263a5021ec02529/langchain_openai-1.1.14-py3-none-any.whl"
+  },
+  "psycopg==3.2.3": {
+   "filename": "psycopg-3.2.3-py3-none-any.whl",
+   "sha256": "644d3973fe26908c73d4be746074f6e5224b03c1101d302d9a53bf565ad64907",
+   "url": "https://files.pythonhosted.org/packages/ce/21/534b8f5bd9734b7a2fcd3a16b1ee82ef6cad81a4796e95ebf4e0c6a24119/psycopg-3.2.3-py3-none-any.whl"
+  },
+  "security-util-py==0.0.6": {
+   "no_wheel": "HTTP 404 on PyPI (malicious package, removed); never downloaded"
+  },
+  "signxml==4.0.3": {
+   "filename": "signxml-4.0.3-py3-none-any.whl",
+   "sha256": "a220da40c28b7cdff8b15fe2552374fde282928cb7f097d6b556819b3620ca80",
+   "url": "https://files.pythonhosted.org/packages/f6/83/32297f34eb12a2909c4776e903ca05a6c29287bb9fbd8557a034e87332c4/signxml-4.0.3-py3-none-any.whl"
+  },
+  "signxml==4.0.4": {
+   "filename": "signxml-4.0.4-py3-none-any.whl",
+   "sha256": "deb1824a12a8440ad04f5fab5fde48c0a7ef74c5eebc1fa2c0a16561c0280ff1",
+   "url": "https://files.pythonhosted.org/packages/ee/4d/94207dd2efa6d120e00e7021f7907fe1c5089219a0b08eb472379770484b/signxml-4.0.4-py3-none-any.whl"
+  },
+  "sqlalchemy==2.0.36": {
+   "filename": "SQLAlchemy-2.0.36-py3-none-any.whl",
+   "sha256": "fddbe92b4760c6f5d48162aef14824add991aeda8ddadb3c31d56eb15ca69f8e",
+   "url": "https://files.pythonhosted.org/packages/b8/49/21633706dd6feb14cd3f7935fc00b60870ea057686035e1a99ae6d9d9d53/SQLAlchemy-2.0.36-py3-none-any.whl"
+  },
+  "starlette==0.41.3": {
+   "filename": "starlette-0.41.3-py3-none-any.whl",
+   "sha256": "44cedb2b7c77a9de33a8b74b2b90e9f50d11fcf25d8270ea525ad71a25374ff7",
+   "url": "https://files.pythonhosted.org/packages/96/00/2b325970b3060c7cecebab6d295afe763365822b1306a12eeab198f74323/starlette-0.41.3-py3-none-any.whl"
+  },
+  "starlette==1.0.1": {
+   "filename": "starlette-1.0.1-py3-none-any.whl",
+   "sha256": "7c0e69b2ee1c848bd54669d908500117a3ee13de603a21427e5c6fc1adf98dcd",
+   "url": "https://files.pythonhosted.org/packages/ec/e1/b2df4bc09a1e51ff664c1e17018a4274b42e5e9352e4a478ea540512dc88/starlette-1.0.1-py3-none-any.whl"
+  },
+  "starlette==1.1.0": {
+   "filename": "starlette-1.1.0-py3-none-any.whl",
+   "sha256": "7f0dfd38e428aad5cb6f9f667f0ca1d2d8ca3f3385dccac8305f79ec98458382",
+   "url": "https://files.pythonhosted.org/packages/93/79/920b8e0a8b20f793e8d64855095cb8febabf6175b8550b6f7a547d813891/starlette-1.1.0-py3-none-any.whl"
+  },
+  "tzdata==2024.2": {
+   "filename": "tzdata-2024.2-py2.py3-none-any.whl",
+   "sha256": "a48093786cdcde33cad18c2555e8532f34422074448fbc874186f0abd79565cd",
+   "url": "https://files.pythonhosted.org/packages/a6/ab/7e5f53c3b9d14972843a647d8d7a853969a58aecc7559cb3267302c94774/tzdata-2024.2-py2.py3-none-any.whl"
+  },
+  "uvicorn==0.32.1": {
+   "filename": "uvicorn-0.32.1-py3-none-any.whl",
+   "sha256": "82ad92fd58da0d12af7482ecdb5f2470a04c9c9a53ced65b9bbb4a205377602e",
+   "url": "https://files.pythonhosted.org/packages/50/c1/2d27b0a15826c2b71dcf6e2f5402181ef85acf439617bb2f1453125ce1f3/uvicorn-0.32.1-py3-none-any.whl"
+  },
+  "vanna==0.5.5": {
+   "filename": "vanna-0.5.5-py3-none-any.whl",
+   "sha256": "e1a308b7127b9e98c2579c0e4178fc1475d891c498e4a0667cffa10df8891e73",
+   "url": "https://files.pythonhosted.org/packages/fd/06/a72cf84046e2292efd8bc983d67e0c69a52415f5d14a08699f5cc125fcbb/vanna-0.5.5-py3-none-any.whl"
+  },
+  "werkzeug==3.0.5": {
+   "filename": "werkzeug-3.0.5-py3-none-any.whl",
+   "sha256": "6e589e0b303561b8b1a61d363ee05b1d7de6ca12f27a3a25269ae6ee93e363fd",
+   "url": "https://files.pythonhosted.org/packages/66/bd/3773fa5a55f78a8ba99b87cdf02029417056c63c6200f1a7ba275013746f/werkzeug-3.0.5-py3-none-any.whl"
+  },
+  "werkzeug==3.0.6": {
+   "filename": "werkzeug-3.0.6-py3-none-any.whl",
+   "sha256": "1bc0c2310d2fbb07b1dd1105eba2f7af72f322e1e455f2f93c993bee8c8a5f17",
+   "url": "https://files.pythonhosted.org/packages/6c/69/05837f91dfe42109203ffa3e488214ff86a6d68b2ed6c167da6cdc42349b/werkzeug-3.0.6-py3-none-any.whl"
+  }
+ },
+ "rows": {
+  "E1": [
+   {
+    "pin": "langchain-openai==1.1.13",
+    "role": "installed"
+   },
+   {
+    "pin": "langchain-openai==1.1.14",
+    "role": "first_fixed"
+   }
+  ],
+  "E1b": [
+   {
+    "pin": "anyio==4.14.0",
+    "role": "installed"
+   },
+   {
+    "pin": "anyio==4.14.2",
+    "role": "first_fixed"
+   }
+  ],
+  "E1r": [
+   {
+    "pin": "langchain-openai==1.1.13",
+    "role": "installed"
+   },
+   {
+    "pin": "langchain-openai==1.1.14",
+    "role": "first_fixed"
+   }
+  ],
+  "E2": [
+   {
+    "pin": "langchain-openai==1.1.13",
+    "role": "installed"
+   },
+   {
+    "pin": "langchain-openai==1.1.14",
+    "role": "first_fixed"
+   }
+  ],
+  "E3": [
+   {
+    "pin": "signxml==4.0.3",
+    "role": "installed"
+   },
+   {
+    "pin": "signxml==4.0.4",
+    "role": "first_fixed"
+   }
+  ],
+  "E3r": [
+   {
+    "pin": "signxml==4.0.3",
+    "role": "installed"
+   },
+   {
+    "pin": "signxml==4.0.4",
+    "role": "first_fixed"
+   }
+  ],
+  "E4": [
+   {
+    "pin": "vanna==0.5.5",
+    "role": "installed"
+   }
+  ],
+  "E4w": [
+   {
+    "pin": "dkimpy==1.1.8",
+    "role": "installed"
+   }
+  ],
+  "E5": [
+   {
+    "pin": "django==4.2.13",
+    "role": "installed"
+   },
+   {
+    "pin": "django==4.2.14",
+    "role": "first_fixed"
+   }
+  ],
+  "E6": [
+   {
+    "pin": "starlette==1.0.1",
+    "role": "installed"
+   },
+   {
+    "pin": "starlette==1.1.0",
+    "role": "first_fixed"
+   }
+  ],
+  "M1": [
+   {
+    "pin": "security-util-py==0.0.6",
+    "role": "installed"
+   }
+  ],
+  "T1": [
+   {
+    "pin": "fastapi==0.115.6",
+    "role": "installed"
+   },
+   {
+    "pin": "starlette==0.41.3",
+    "role": "installed"
+   },
+   {
+    "pin": "uvicorn==0.32.1",
+    "role": "installed"
+   },
+   {
+    "pin": "httptools==0.6.4",
+    "role": "installed"
+   }
+  ],
+  "T2": [
+   {
+    "pin": "tzdata==2024.2",
+    "role": "installed"
+   }
+  ],
+  "T3": [
+   {
+    "pin": "sqlalchemy==2.0.36",
+    "role": "installed"
+   },
+   {
+    "pin": "psycopg==3.2.3",
+    "role": "installed"
+   }
+  ],
+  "T4": [
+   {
+    "pin": "django==4.2.17",
+    "role": "installed"
+   },
+   {
+    "pin": "djangorestframework==3.15.2",
+    "role": "installed"
+   }
+  ],
+  "T5": [
+   {
+    "pin": "emails==1.1.3",
+    "role": "installed"
+   },
+   {
+    "pin": "dkimpy==1.1.8",
+    "role": "installed"
+   }
+  ],
+  "T6": [
+   {
+    "pin": "langchain-openai==1.1.13",
+    "role": "installed"
+   },
+   {
+    "pin": "langchain-openai==1.1.14",
+    "role": "first_fixed"
+   }
+  ],
+  "T7": [
+   {
+    "pin": "langchain-openai==1.1.13",
+    "role": "installed"
+   },
+   {
+    "pin": "langchain-openai==1.1.14",
+    "role": "first_fixed"
+   }
+  ],
+  "T8": [
+   {
+    "pin": "flask==3.0.3",
+    "role": "installed"
+   },
+   {
+    "pin": "werkzeug==3.0.5",
+    "role": "installed"
+   },
+   {
+    "pin": "werkzeug==3.0.6",
+    "role": "first_fixed"
+   }
+  ],
+  "T9": [
+   {
+    "pin": "click==8.1.7",
+    "role": "installed"
+   }
+  ],
+  "T10": [
+   {
+    "pin": "click==8.1.7",
+    "role": "installed"
+   }
+  ]
+ },
+ "fix_commit_diffs_sha256": {
+  "agronholm/anyio/eb562e6462ee46b1904e50b02ce00a858cdeb200": "6d50bfdb97a761356948824e9e3eaa813b48816359ab3e0a499e3c9d014b0ad3",
+  "django/django/7285644640f085f41d60ab0c8ae4e9153f0485db": "9cc7761db5a8c0dc31806fb7bf6f90665ac687c88afd196e9468069bfd71cb99",
+  "django/django/79f368764295df109a37192f6182fb6f361d85b5": "5d448158a72646cfb828294c1f70a52d0c9b0b901e6490d2a692a1b6483f2311",
+  "pallets/werkzeug/50cfeebcb0727e18cc52ffbeb125f4a66551179b": "41532312572dc5d0fff156a800f73bc184ced4474fe0a0a71ee7591a49d6a6a2",
+  "pallets/werkzeug/cbb446fdcada7685fce936ded01b76c08dbd6eb5": "445ed13a8a68d25ee9fee783c949d087386bcbcc6d45de4c403921e43c763629",
+  "xml-security/signxml/1b501faaacf34cf978a52dbc6915ec11e27611cd": "906c5299a2b172bffa824ce949f737b92b69c069d999cd513d9542840894bb4a"
+ }
+}

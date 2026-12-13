@@ -7,5 +7,6 @@
   },
   "closure_complete": true,
   "malicious": [],
-  "summary_lead": "2 packages are not pinned; they have 25 known advisories (any version). Pin them to check."
+  "summary_lead": "2 packages are not pinned; they have 25 known advisories (any version). Pin them to check.",
+  "note": "M = 25 for jinja2 and werkzeug, recomputed on snapshot sha256 465c2bcd46e4e8f90b41d8d6e23f218394f82796c547f1fcf9db156948964faa (DECISIONS §35 item 3); the records in advisories/ are every live member of those 25 groups"
 }

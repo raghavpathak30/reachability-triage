@@ -1843,3 +1843,66 @@ Run 13 Dec 2026 on HEAD `d7122bc` (the S2b code; later commits touch docs only),
 - **DEPENDENCY_PIN_FIX.** `NO_CANDIDATE` → `DEPENDENCY_PIN_FIX`: 0, as in (c), because neither run has a `NO_CANDIDATE` finding. The code is exercised by `tests/scan/test_s2b_pin_fix.py` only and has not been seen on a real advisory.
 - **Limit 4(a) on this run.** It does not affect the empty lists: the only dists with a gap that lead to oauthlib in uv.lock are `kubernetes` and `requests-oauthlib`, whose import names match their dist names, and none leads to anthropic.
 - **Tests.** `tests/scan/test_s2b_pin_fix.py` and `tests/scan/test_s2b_unseen_importers.py`, 36 tests, no network. Full `pytest`: 1545 passed, 7 skipped (1509 passed, 7 skipped before S2b). `scripts/run_eval_suite.py`: 30/30.
+
+## 35. App scan S3: eval records after the snapshot loss (13 Dec 2026)
+
+Approved by Raghav on 13 Dec 2026 and recorded before any A6 run on either lane. Items 1-7 are not edited after a run starts; the runs go in Results below. §1-§34 are not edited, except that item 5 replaces T5's synthetic dist named in §32 item 8. With this commit `agent_docs/PHASE_APP_SCAN.md` §4 is frozen: no amendment after any A6 run starts.
+
+1. **Committed records stay.** The records committed before S3 (`eval/E1`, `E1b`, `E4`, `advisories/`) stay byte for byte as copied from the lost snapshot `c7ea4e15b83912960fc5cbd42c6003dd630e422ec4dfbfc4ed19445573e1b08c`. Checked today: all 23 of them are byte-identical to the members of the same name in the current snapshot (`eval/prereg/s3_records.out.txt`), so the loss changes nothing for them.
+2. **New records.** The records §4 needs and the repo did not have come from `osv-pypi-2026-12-12.zip`, sha256 `465c2bcd46e4e8f90b41d8d6e23f218394f82796c547f1fcf9db156948964faa`, and are committed verbatim: GHSA-gmhf-gg8w-jw42 (E3, E3r), GHSA-qg2p-9jwr-mmqf (E5), GHSA-wqp7-x3pw-xc5r (E6), GHSA-q34m-jh98-gwm2 (T8), and T10's 50 records. Each new `advisories/` directory has a NOTICE naming that sha256. Command, from the repo root: `python3 -I tests/fixtures/app_scan/eval/prereg/s3_records.py.txt ~/osv-snapshots/osv-pypi-2026-12-12.zip tests/fixtures/app_scan`. It also writes `eval/records_manifest.json`: sha256 and source snapshot of every committed record, old, new and synthetic (82 files).
+3. **T10.** M recomputed on `465c2bcd…964faa` is **still 25** (jinja2 10, werkzeug 15, no shared group). Command: `python3 -I tests/fixtures/app_scan/eval/prereg/p3_t10_m.py.txt ~/osv-snapshots/osv-pypi-2026-12-12.zip`; output in `eval/prereg/s3_t10_m.out.txt`. T10's label keeps M = 25 and now names the snapshot. T10's committed records are every live member of those 25 groups; the same command on a zip of only these records also gives 25.
+4. **T8 `true_symbols`** = `werkzeug.formparser:MultiPartParser.parse`. Listed from the real Werkzeug 3.0.5 and 3.0.6 wheels with `python3 -I tests/fixtures/app_scan/eval/prereg/s3_t8_symbols.py.txt <3.0.5 wheel> <3.0.6 wheel>` (output beside it). The release changes two functions: `MultiPartParser.parse` and `werkzeug.security:safe_join`. `safe_join` is not form parsing (it belongs to another advisory). `werkzeug.sansio.multipart:MultipartDecoder.receive_data` got only a comment; its AST is identical, so it is not a changed function, and a path ending there would be a G3 failure.
+5. **Real-wheel lane pins.** Resolved 13 Dec 2026 from PyPI's JSON with the scanner's own wheel choice (`reachability.scan.wheel_select.choose_wheel`); machine-readable, with URLs, in `eval/real_wheels.json`. The lane downloads exactly these files from `files.pythonhosted.org` and checks the sha256; a missing pin or a wrong hash fails the run.
+
+   | dist | version | rows | wheel and sha256 |
+   |---|---|---|---|
+   | anyio | 4.14.0 | E1b | `anyio-4.14.0-py3-none-any.whl` `dd9b7a2a9799ed6552fde617b2c5df02b7fdd7d88392fc48101e51bae46164d9` |
+   | anyio | 4.14.2 | E1b | `anyio-4.14.2-py3-none-any.whl` `9f505dda5ac9f0c8309b5e8bd445a8c2bf7246f3ce950121e45ea15bc41d1494` |
+   | click | 8.1.7 | T9, T10 | `click-8.1.7-py3-none-any.whl` `ae74fb96c20a0277a1d615f1e4d73c8414f5a98db8b799a7931d1582f3390c28` |
+   | django | 4.2.13 | E5 | `Django-4.2.13-py3-none-any.whl` `a17fcba2aad3fc7d46fdb23215095dbbd64e6174bf4589171e732b18b07e426a` |
+   | django | 4.2.14 | E5 | `Django-4.2.14-py3-none-any.whl` `3ec32bc2c616ab02834b9cac93143a7dc1cdcd5b822d78ac95fc20a38c534240` |
+   | django | 4.2.17 | T4 | `Django-4.2.17-py3-none-any.whl` `3a93350214ba25f178d4045c0786c61573e7dbfa3c509b3551374f1e11ba8de0` |
+   | djangorestframework | 3.15.2 | T4 | `djangorestframework-3.15.2-py3-none-any.whl` `2b8871b062ba1aefc2de01f773875441a961fefbf79f5eed1e32b2f096944b20` |
+   | dkimpy | 1.1.8 | E4w, T5 | none: PyPI has only an sdist for this version |
+   | emails | 1.1.3 | T5 | `emails-1.1.3-py3-none-any.whl` `54e3fb6e93c0e687d94afd3e40d21994554e4eca85ea22239d715a72d5199f59` |
+   | fastapi | 0.115.6 | T1 | `fastapi-0.115.6-py3-none-any.whl` `e9240b29e36fa8f4bb7290316988e90c381e5092e0cbe84e7818cc3713bcf305` |
+   | flask | 3.0.3 | T8 | `flask-3.0.3-py3-none-any.whl` `34e815dfaa43340d1d15a5c3a02b8476004037eb4840b34910c6e21679d288f3` |
+   | httptools | 0.6.4 | T1 | `httptools-0.6.4-cp313-cp313-manylinux_2_5_x86_64.manylinux1_x86_64.manylinux_2_17_x86_64.manylinux2014_x86_64.whl` `4d87b29bd4486c0093fc64dea80231f7c7f7eb4dc70ae394d70a495ab8436071` |
+   | langchain-openai | 1.1.13 | E1, E1r, E2, T6, T7 | `langchain_openai-1.1.13-py3-none-any.whl` `54ba1e9f2f0f428aeea68271a87823a0a1b22360283990a713c731d2ef7da926` |
+   | langchain-openai | 1.1.14 | E1, E1r, E2, T6, T7 | `langchain_openai-1.1.14-py3-none-any.whl` `cb525d2011f9813fc15a7dcfd4bca5b87badcbcb2c113a7fbe45d1b8a1bbb69c` |
+   | psycopg | 3.2.3 | T3 | `psycopg-3.2.3-py3-none-any.whl` `644d3973fe26908c73d4be746074f6e5224b03c1101d302d9a53bf565ad64907` |
+   | security-util-py | 0.0.6 | M1 | none: HTTP 404 on PyPI (malicious package, removed); never downloaded |
+   | signxml | 4.0.3 | E3, E3r | `signxml-4.0.3-py3-none-any.whl` `a220da40c28b7cdff8b15fe2552374fde282928cb7f097d6b556819b3620ca80` |
+   | signxml | 4.0.4 | E3, E3r | `signxml-4.0.4-py3-none-any.whl` `deb1824a12a8440ad04f5fab5fde48c0a7ef74c5eebc1fa2c0a16561c0280ff1` |
+   | sqlalchemy | 2.0.36 | T3 | `SQLAlchemy-2.0.36-py3-none-any.whl` `fddbe92b4760c6f5d48162aef14824add991aeda8ddadb3c31d56eb15ca69f8e` |
+   | starlette | 0.41.3 | T1 | `starlette-0.41.3-py3-none-any.whl` `44cedb2b7c77a9de33a8b74b2b90e9f50d11fcf25d8270ea525ad71a25374ff7` |
+   | starlette | 1.0.1 | E6 | `starlette-1.0.1-py3-none-any.whl` `7c0e69b2ee1c848bd54669d908500117a3ee13de603a21427e5c6fc1adf98dcd` |
+   | starlette | 1.1.0 | E6 | `starlette-1.1.0-py3-none-any.whl` `7f0dfd38e428aad5cb6f9f667f0ca1d2d8ca3f3385dccac8305f79ec98458382` |
+   | tzdata | 2024.2 | T2 | `tzdata-2024.2-py2.py3-none-any.whl` `a48093786cdcde33cad18c2555e8532f34422074448fbc874186f0abd79565cd` |
+   | uvicorn | 0.32.1 | T1 | `uvicorn-0.32.1-py3-none-any.whl` `82ad92fd58da0d12af7482ecdb5f2470a04c9c9a53ced65b9bbb4a205377602e` |
+   | vanna | 0.5.5 | E4 | `vanna-0.5.5-py3-none-any.whl` `e1a308b7127b9e98c2579c0e4178fc1475d891c498e4a0667cffa10df8891e73` |
+   | werkzeug | 3.0.5 | T8 | `werkzeug-3.0.5-py3-none-any.whl` `6e589e0b303561b8b1a61d363ee05b1d7de6ca12f27a3a25269ae6ee93e363fd` |
+   | werkzeug | 3.0.6 | T8 | `werkzeug-3.0.6-py3-none-any.whl` `1bc0c2310d2fbb07b1dd1105eba2f7af72f322e1e455f2f93c993bee8c8a5f17` |
+
+   - **T5** had a synthetic dist, `mailguard`, as the imported dist that depends on dkimpy. It has no real wheel, and the name belongs to an unrelated PyPI project. The pin is `emails` 1.1.3, a real wheel with `Requires-Dist: dkimpy` that imports `dkim`. T5's app, lock, stand-in and label inventory change to it on both lanes; its verdict, level, reason, gap kind and `closure_complete: false` do not change.
+   - **M1** has no pin: the malicious package is gone from PyPI (HTTP 404) and would not be downloaded if it were there. Both lanes answer "no wheel". M1's label says `closure_complete: true`, written in A1a before any wheel was fetched; with no wheel the scan must say false. The label is not amended; the difference will be reported.
+   - A row's lock lists only the dists the row needs, as in S2a, not the full dependency set of a real install.
+6. **Fix-commit diffs** are fixtures on both lanes (the real lane has network for wheels only), fetched once from the commit URLs in the records (anyio on 23 Nov 2026, the others on 13 Dec 2026) and served by `LocalDiffDir`. E6's record has no commit URL and E1's has none (§31), so neither can have a `high` target. sha256:
+
+   | commit | rows | sha256 of the `.diff` |
+   |---|---|---|
+   | `agronholm/anyio/eb562e6462ee46b1904e50b02ce00a858cdeb200` | E1b | `6d50bfdb97a761356948824e9e3eaa813b48816359ab3e0a499e3c9d014b0ad3` |
+   | `django/django/7285644640f085f41d60ab0c8ae4e9153f0485db` | E5 | `9cc7761db5a8c0dc31806fb7bf6f90665ac687c88afd196e9468069bfd71cb99` |
+   | `django/django/79f368764295df109a37192f6182fb6f361d85b5` | E5 | `5d448158a72646cfb828294c1f70a52d0c9b0b901e6490d2a692a1b6483f2311` |
+   | `pallets/werkzeug/50cfeebcb0727e18cc52ffbeb125f4a66551179b` | T8 | `41532312572dc5d0fff156a800f73bc184ced4474fe0a0a71ee7591a49d6a6a2` |
+   | `pallets/werkzeug/cbb446fdcada7685fce936ded01b76c08dbd6eb5` | T8 | `445ed13a8a68d25ee9fee783c949d087386bcbcc6d45de4c403921e43c763629` |
+   | `xml-security/signxml/1b501faaacf34cf978a52dbc6915ec11e27611cd` | E3, E3r | `906c5299a2b172bffa824ce949f737b92b69c069d999cd513d9542840894bb4a` |
+
+7. **How the rules are read by `scripts/run_scan_eval.py`** (no rule changes):
+   a. Each row is scanned against a snapshot zip holding only that row's committed records, on both lanes, as the S1-S2 rows already are. The PYSEC alias records are not included, as for E1, E1b and E4. Checked today: they add no same-repo commit that the GHSA record lacks (PYSEC-2026-2281 for E6 names a commit, but has no PACKAGE reference, so `usable_commits` would ignore it).
+   b. G2: the findings must be exactly the labelled advisories; a missing or an extra one fails. A row with no reason set allows the codes the registry permits for the level (`ALLOWED_LEVELS`).
+   c. G3: E1b hard; every `path_proven` finding on any row must end in that row's `true_symbols`, and one on a row with no `true_symbols` fails.
+   d. §13: a finding with `SCAN_BUDGET`, or any `budget` gap, fails the row, even where the registry would allow the code.
+   e. G5 compares the whole inventory both ways. G6 applies to the miniature lane: any connect or name lookup raises and is counted, and a count above zero fails. G7 checks that the malicious list equals the label and that none of its ids is a finding.
+   f. `closure_complete` and the gap kinds are label fields, but no G rule names them. A difference is printed on the row's line and reported; it does not change the exit code. The miniature rows also assert them in `tests/scan/`.
+   g. E1's and E1b's labels gain the §4 schema keys; their values are those of the 2026-11-23 and 2026-11-24 amendments.

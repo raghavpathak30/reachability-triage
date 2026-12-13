@@ -1,0 +1,43 @@
+"""S3 (DECISIONS §35): functions and methods whose AST differs between two wheels. Parses, never imports.
+
+    python3 -I s3_t8_symbols.py.txt OLD.whl NEW.whl
+"""
+import ast
+import sys
+import zipfile
+
+
+def funcs(whl):
+    out, text = {}, {}
+    with zipfile.ZipFile(whl) as z:
+        for name in z.namelist():
+            if not name.endswith(".py"):
+                continue
+            src = z.read(name).decode()
+            mod = name[:-3].replace("/", ".").removesuffix(".__init__")
+
+            def walk(node, prefix):
+                for c in ast.iter_child_nodes(node):
+                    if isinstance(c, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                        q = f"{prefix}{c.name}"
+                        if not isinstance(c, ast.ClassDef):
+                            out.setdefault(f"{mod}:{q}", []).append(ast.dump(c))
+                            text.setdefault(f"{mod}:{q}", []).append(ast.get_source_segment(src, c))
+                        walk(c, q + ".")
+                    else:
+                        walk(c, prefix)
+
+            walk(ast.parse(src), "")
+    return out, text
+
+
+(old, old_t), (new, new_t) = funcs(sys.argv[1]), funcs(sys.argv[2])
+for k in sorted(old.keys() | new.keys()):
+    if k not in new:
+        print("removed ", k)
+    elif k not in old:
+        print("added   ", k)
+    elif old[k] != new[k]:
+        print("changed ", k)
+    elif old_t[k] != new_t[k]:
+        print("comments", k, "(text differs, AST identical)")
