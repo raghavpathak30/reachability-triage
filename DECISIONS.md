@@ -2062,3 +2062,16 @@ Recorded before any S4a code and before any S4a run. Items 1-7 are not edited af
    - `--timeout SECONDS` (finite number above 0, default 600): the analysis cap of §29 (f). It starts at the combined-index build and covers closure, targets and queries; it does not cover fetching, which keeps its own 600 s total. A value outside the range is an argparse error (exit 2).
    - `--verbose`: progress lines to stderr only, through the control-character stripper; stdout carries the same content with and without it (text output byte-identical; JSON differs only in measured `*_seconds` values). `run_scan` takes an optional `progress` callback; the library never writes to a stream.
    - JSON `stats` gains `offline`, `max_deps` and `timeout_seconds` (the values used). Nothing else in the JSON changes and `schema_version` stays `"0"`.
+
+### Results (13 Dec 2026)
+
+Added after the code. Items 1-7 above are as recorded before it.
+
+1. **Runtime dependency.** The `ast` import scan of the closure of `reachability.cli` finds one third-party package, `packaging`. `tests/scan/test_s4a_packaging.py` repeats the scan. The wheel built with hatchling 1.33.0 holds the 45 modules of that closure and its `dist-info`. `packaging._parser` is gone from `src/`.
+2. **Fresh environments.** With only the wheel and its dependency installed, on Python 3.13.18 and 3.11.18, `reachability --help` exits 0 and a scan of the E1b fixture exits 1 with one `path_proven` finding. A fresh install resolves packaging 26.4; the test suite ran on 26.3.
+3. **Same findings as v0.6.0.** Both scan-eval lanes pass, and findings, gates, gaps and stats are identical to S3 run 3 (the code did not change between that run and v0.6.0). The miniature lane gives the same findings on 3.11. open-webui on the 2026-12-12 snapshot, warm wheel cache: 141 findings identical to the S2b JSON ignoring order, 2 `path_proven`, exit 1. Groups 1 to 6: 2, 0, 17, 80, 33, 9.
+4. **Offline.** The same open-webui scan with `--offline`, run in a network namespace with no network, gives the same 141 findings. Five pypdf fix diffs that GitHub refuses online (HTTP 403, also in the S2b run) are reported as `not fetched: --offline`.
+5. **Real commands.** `db update` was run once against the real host (38,690,800 bytes) and `cache clear` once on a copy of the open-webui cache (134 wheels and 99 diffs removed, snapshot kept).
+6. **Beyond item 6.** JSON `malicious`, `inventory.packages` and `gaps` are also sorted when rendered, by dist first, so no output order depends on the order of the input file. Their content is unchanged.
+7. **Tests.** Full `pytest`: 1795 passed, 3 skipped, the same three as in §36. `scripts/run_eval_suite.py`: 30/30. Four assertions changed from exit 0 to exit 1 as item 5 says: `tests/scan/test_s1_cli.py:23`, `:36`, `:55` and `tests/scan/test_fix1_e2e.py:123`. `tests/scan/test_s1_output_safety.py` passes `--fail-on never`, because its subject is control characters.
+8. **Left open.** The cache has no eviction. A `db update` killed hard leaves its private `.osv-update-*` directory behind. `fetch failed` and `analysis failed` findings still carry the `NO_CANDIDATE` sentence, which is not their cause; only offline misses got their own.
