@@ -7,7 +7,7 @@ from pathlib import Path
 
 from reachability.cachedir import default_cache_dir
 from reachability.cachelock import CacheLockError, shared
-from reachability.scan.fetch import LocalDirFetcher, PyPIFetcher
+from reachability.scan.fetch import LocalDirFetcher, OfflineFetcher, PyPIFetcher
 from reachability.scan.fixcommit import GitHubDiffFetcher, LocalDiffDir
 from reachability.scan.inventory import ScanError
 from reachability.scan.pipeline import run_scan
@@ -56,6 +56,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="exit 1 when a finding has this verdict (reachable, or also reachable_only_from_tests); "
         "any malicious-package entry also gives exit 1 unless never; exit 0 does not cover malicious packages",
     )
+    scan.add_argument("--offline", action="store_true", help="make no network request; use only the cache")
     scan.add_argument("--max-deps", type=_positive_int, default=None, help="distribution cap (default 150)")
     scan.add_argument(
         "--timeout",
@@ -146,8 +147,15 @@ def _scan(args: argparse.Namespace) -> int:
     if args.snapshot is None:
         snapshot_dir = explicit if explicit is not None else _user_cache_dir()
     lock_dir = cache_dir if cache_dir is not None else snapshot_dir
-    fetcher = LocalDirFetcher(Path(args.wheel_dir)) if args.wheel_dir else PyPIFetcher()
-    with shared(lock_dir, create=cache_dir is not None) if lock_dir is not None else nullcontext():
+    if args.wheel_dir:
+        fetcher = LocalDirFetcher(Path(args.wheel_dir))
+        diff_fetcher = LocalDiffDir(Path(args.wheel_dir) / "fix-commits")
+    elif args.offline:
+        fetcher, diff_fetcher = OfflineFetcher(), None
+    else:
+        fetcher, diff_fetcher = PyPIFetcher(), GitHubDiffFetcher()
+    create = cache_dir is not None and not args.offline
+    with shared(lock_dir, create=create) if lock_dir is not None else nullcontext():
         snapshot, sha = select_snapshot(
             snapshot_dir, Path(args.snapshot).expanduser() if args.snapshot else None, args.snapshot_sha256
         )
@@ -159,9 +167,8 @@ def _scan(args: argparse.Namespace) -> int:
             member=args.member,
             cache_dir=cache_dir,
             **_limits(args),
-            diff_fetcher=(
-                LocalDiffDir(Path(args.wheel_dir) / "fix-commits") if args.wheel_dir else GitHubDiffFetcher()
-            ),
+            offline=args.offline,
+            diff_fetcher=diff_fetcher,
         )
     reconfigure = getattr(sys.stdout, "reconfigure", None)
     if reconfigure is not None:
