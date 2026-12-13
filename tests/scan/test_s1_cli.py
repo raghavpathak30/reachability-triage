@@ -20,7 +20,7 @@ def _args(r, fmt):
 
 def test_json_output(tmp_path, capsys):
     r = mat.materialize_e1b(tmp_path)
-    assert cli.main(_args(r, "json")) == 0
+    assert cli.main(_args(r, "json")) == 1
     d = json.loads(capsys.readouterr().out)
     assert d["schema_version"] == "0"
     assert d["snapshot"]["sha256"] == r["sha256"] and d["snapshot"]["date"] == "2026-11-12"
@@ -33,7 +33,7 @@ def test_json_output(tmp_path, capsys):
 
 def test_text_output(tmp_path, capsys):
     r = mat.materialize_e1b(tmp_path)
-    assert cli.main(_args(r, "text")) == 0
+    assert cli.main(_args(r, "text")) == 1
     out = capsys.readouterr().out
     assert "fix: upgrade anyio 4.14.0 -> 4.14.2" in out
     assert "app/main.py:" in out and "-> anyio._core._subprocesses:open_process" in out
@@ -52,5 +52,5 @@ def test_runs_as_module(tmp_path):
     r = mat.materialize_e1b(tmp_path)
     env = dict(os.environ, PYTHONPATH=str(REPO_ROOT / "src"))
     p = subprocess.run([sys.executable, "-m", "reachability.cli", *_args(r, "json")], env=env, capture_output=True, text=True)
-    assert p.returncode == 0, p.stderr
+    assert p.returncode == 1, p.stderr
     assert json.loads(p.stdout)["findings"][0]["verdict"] == "reachable"

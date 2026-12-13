@@ -25,8 +25,15 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--member", default=None)
     scan.add_argument("--format", choices=["text", "json"], default="text")
     scan.add_argument("--cache-dir", default=None)
+    scan.add_argument("--fail-on", choices=["reachable", "never"], default="reachable")
     scan.add_argument("--wheel-dir", default=None, help="offline wheel source (testing)")
     return parser
+
+
+def _exit_code(result, fail_on: str) -> int:
+    if fail_on == "never":
+        return 0
+    return 1 if any(f.verdict == "reachable" for f in result.findings) else 0
 
 
 def _error(exc: BaseException, unexpected: bool = False) -> int:
@@ -73,7 +80,7 @@ def _scan(args: argparse.Namespace) -> int:
     if reconfigure is not None:
         reconfigure(errors="backslashreplace")
     _write_stdout(render_json(result) if args.format == "json" else render_text(result))
-    return 0
+    return _exit_code(result, args.fail_on)
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -45,7 +45,7 @@ def test_cli_output_is_clean(tmp_path, capsys):
     for fmt in ("text", "json"):
         assert cli.main(
             ["scan", str(s["app"]), "--snapshot", str(s["snapshot"]), "--snapshot-sha256", s["sha256"],
-             "--wheel-dir", str(s["wheels"]), "--format", fmt]
+             "--wheel-dir", str(s["wheels"]), "--format", fmt, "--fail-on", "never"]
         ) == 0
         assert not CONTROL.search(capsys.readouterr().out)
 
