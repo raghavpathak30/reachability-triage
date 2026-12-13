@@ -139,6 +139,9 @@ def run_scan(
     analysis_seconds: float = ANALYSIS_SECONDS,
     max_advisories: int = MAX_ADVISORIES,
     diff_fetcher: DiffFetcher | None = None,
+    max_deps: int | None = None,
+    offline: bool = False,
+    progress: Callable[[str], None] | None = None,
 ) -> ScanResult:
     t0 = clock()
     snapshot = load_snapshot(Path(snapshot_path), snapshot_sha256)
@@ -162,6 +165,8 @@ def run_scan(
             key=lambda dv: (dv[0] not in matched, dv[0], dv[1]),
         )
         budget = FetchBudget(clock=clock)
+        if max_deps is not None:
+            budget.max_dists = max_deps
         locks = (
             read_lock_wheels(Path(inventory.root) / inventory.lockfile) if inventory.lockfile == "uv.lock" else {}
         )
@@ -278,6 +283,9 @@ def run_scan(
         "queries": stats_extra["queries"],
         "query_seconds_median": statistics.median(qs) if qs else 0.0,
         "query_seconds_max": max(qs) if qs else 0.0,
+        "offline": offline,
+        "max_deps": budget.max_dists,
+        "timeout_seconds": analysis_seconds,
     }
     n_closure_gaps = closure_gaps(gaps)
     findings = [_finalize_level2(f, n_closure_gaps) for f in findings]

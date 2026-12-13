@@ -1,4 +1,5 @@
 import argparse
+import math
 import os
 import sys
 from contextlib import nullcontext
@@ -13,6 +14,26 @@ from reachability.scan.pipeline import run_scan
 from reachability.scan.render import render_json, render_text
 from reachability.scan.textsafe import strip_control_line
 from reachability.snapshot_select import select_snapshot
+
+
+def _positive_int(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not an integer") from None
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return value
+
+
+def _positive_seconds(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number") from None
+    if not math.isfinite(value) or value <= 0:
+        raise argparse.ArgumentTypeError("must be a finite number above 0")
+    return value
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -34,6 +55,14 @@ def build_parser() -> argparse.ArgumentParser:
         default="reachable",
         help="exit 1 when a finding has this verdict (reachable, or also reachable_only_from_tests); "
         "any malicious-package entry also gives exit 1 unless never; exit 0 does not cover malicious packages",
+    )
+    scan.add_argument("--max-deps", type=_positive_int, default=None, help="distribution cap (default 150)")
+    scan.add_argument(
+        "--timeout",
+        type=_positive_seconds,
+        default=None,
+        metavar="SECONDS",
+        help="cap on the analysis in seconds (default 600); covers closure, targets and queries, not downloads",
     )
     scan.add_argument("--wheel-dir", default=None, help="offline wheel source (testing)")
     db = sub.add_parser("db", allow_abbrev=False, help="manage the local advisory snapshot")
@@ -100,6 +129,15 @@ def _cache_clear(args: argparse.Namespace) -> int:
     return 0
 
 
+def _limits(args: argparse.Namespace) -> dict:
+    limits: dict = {}
+    if args.max_deps is not None:
+        limits["max_deps"] = args.max_deps
+    if args.timeout is not None:
+        limits["analysis_seconds"] = args.timeout
+    return limits
+
+
 def _scan(args: argparse.Namespace) -> int:
     explicit = Path(args.cache_dir) if args.cache_dir else None
     # --wheel-dir without --cache-dir keeps a scratch wheel store: stand-in wheels must never enter the user cache.
@@ -120,6 +158,7 @@ def _scan(args: argparse.Namespace) -> int:
             fetcher,
             member=args.member,
             cache_dir=cache_dir,
+            **_limits(args),
             diff_fetcher=(
                 LocalDiffDir(Path(args.wheel_dir) / "fix-commits") if args.wheel_dir else GitHubDiffFetcher()
             ),
