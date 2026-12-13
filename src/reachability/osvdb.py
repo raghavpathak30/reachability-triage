@@ -22,6 +22,7 @@ def update_snapshot(
     opener=None,
     now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
 ) -> SnapshotFile:
+    Path(cache_dir).mkdir(parents=True, exist_ok=True)
     opener = opener if opener is not None else build_opener()
     resp = opener.open(Request(OSV_URL, headers={"User-Agent": "reachability-scan"}), timeout=30.0)
     try:

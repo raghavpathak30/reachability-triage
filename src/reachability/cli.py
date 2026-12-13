@@ -27,6 +27,10 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--cache-dir", default=None)
     scan.add_argument("--fail-on", choices=["reachable", "never"], default="reachable")
     scan.add_argument("--wheel-dir", default=None, help="offline wheel source (testing)")
+    db = sub.add_parser("db", allow_abbrev=False, help="manage the local advisory snapshot")
+    db_sub = db.add_subparsers(dest="db_command", required=True)
+    update = db_sub.add_parser("update", allow_abbrev=False, help="download the OSV PyPI snapshot into the cache")
+    update.add_argument("--cache-dir", default=None)
     return parser
 
 
@@ -58,9 +62,22 @@ def _write_stdout(text: str) -> None:
         raise
 
 
+def _user_cache_dir() -> Path:
+    return default_cache_dir(os.environ, sys.platform, Path.home())
+
+
+def _db_update(args: argparse.Namespace) -> int:
+    from reachability.osvdb import update_snapshot
+
+    cache_dir = Path(args.cache_dir) if args.cache_dir else _user_cache_dir()
+    snap = update_snapshot(cache_dir)
+    _write_stdout(f"{snap.path}\n{snap.date}\n{snap.sha256}\n")
+    return 0
+
+
 def _scan(args: argparse.Namespace) -> int:
     cache_dir = Path(args.cache_dir) if args.cache_dir else None
-    snapshot_dir = cache_dir if cache_dir is not None else default_cache_dir(os.environ, sys.platform, Path.home())
+    snapshot_dir = cache_dir if cache_dir is not None else _user_cache_dir()
     snapshot, sha = select_snapshot(
         snapshot_dir, Path(args.snapshot).expanduser() if args.snapshot else None, args.snapshot_sha256
     )
@@ -89,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
     except SystemExit as exc:
         return exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 2)
     try:
-        return _scan(args)
+        return _db_update(args) if args.command == "db" else _scan(args)
     except KeyboardInterrupt:
         return _error(KeyboardInterrupt("interrupted"))
     except (ScanError, OSError) as exc:

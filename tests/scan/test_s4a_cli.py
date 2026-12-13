@@ -110,3 +110,75 @@ def test_abbreviated_flag_rejected(tmp_path, capsys):
 
 def test_reference_constant_removed():
     assert not hasattr(cli, "REFERENCE_SHA256")
+
+
+class _Resp:
+    def __init__(self, data):
+        import io
+
+        self.buf = io.BytesIO(data)
+
+    def read(self, n=-1):
+        return self.buf.read(n)
+
+    read1 = read
+
+    def geturl(self):
+        from reachability.osvdb import OSV_URL
+
+        return OSV_URL
+
+    def close(self):
+        pass
+
+
+class _Opener:
+    def __init__(self, data):
+        self.data = data
+
+    def open(self, req, timeout=None):
+        return _Resp(self.data)
+
+
+def _fixed_osvdb_clock(monkeypatch, osvdb):
+    from datetime import datetime, timezone
+
+    class FixedDT(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 13, 1, 0, tzinfo=timezone.utc)
+
+    monkeypatch.setattr(osvdb, "datetime", FixedDT)
+
+
+def test_thin_slice_db_update_then_scan_ranked_exit_1(tmp_path, monkeypatch, capsys):
+    from reachability import osvdb
+
+    r = mat.materialize_e1b(tmp_path)
+    monkeypatch.setattr(osvdb, "build_opener", lambda *a, **k: _Opener(r["snapshot"].read_bytes()))
+    _fixed_osvdb_clock(monkeypatch, osvdb)
+    cache = tmp_path / "cache"
+    assert cli.main(["db", "update", "--cache-dir", str(cache)]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out == [str(cache / "osv-pypi-2026-12-13.zip"), "2026-12-13", r["sha256"]]
+    rc = cli.main(["scan", str(r["app"]), "--cache-dir", str(cache), "--wheel-dir", str(r["wheels"]), "--format", "json"])
+    assert rc == 1
+    d = json.loads(capsys.readouterr().out)
+    assert d["snapshot"] == {"date": "2026-12-13", "sha256": r["sha256"]}
+    groups = [cli_group(f) for f in d["findings"]]
+    assert groups == sorted(groups) and groups[0] == 1
+
+
+def cli_group(f):
+    from reachability.scan.rank import group_of
+
+    return group_of(f)
+
+
+def test_scan_never_imports_osvdb():
+    code = (
+        f"import sys; sys.path.insert(0, {str(REPO_ROOT / 'src')!r}); import reachability.cli\n"
+        "assert 'reachability.osvdb' not in sys.modules\n"
+    )
+    p = subprocess.run([sys.executable, "-I", "-c", code], env=_env(), capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
