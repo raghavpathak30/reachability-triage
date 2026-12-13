@@ -1,9 +1,11 @@
 import argparse
 import os
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 
 from reachability.cachedir import default_cache_dir
+from reachability.cachelock import shared
 from reachability.scan.fetch import LocalDirFetcher, PyPIFetcher
 from reachability.scan.fixcommit import GitHubDiffFetcher, LocalDiffDir
 from reachability.scan.inventory import ScanError
@@ -79,22 +81,26 @@ def _scan(args: argparse.Namespace) -> int:
     explicit = Path(args.cache_dir) if args.cache_dir else None
     # --wheel-dir without --cache-dir keeps a scratch wheel store: stand-in wheels must never enter the user cache.
     cache_dir = explicit if explicit is not None else (None if args.wheel_dir else _user_cache_dir())
-    snapshot_dir = explicit if explicit is not None else _user_cache_dir()
-    snapshot, sha = select_snapshot(
-        snapshot_dir, Path(args.snapshot).expanduser() if args.snapshot else None, args.snapshot_sha256
-    )
+    snapshot_dir = None
+    if args.snapshot is None:
+        snapshot_dir = explicit if explicit is not None else _user_cache_dir()
+    lock_dir = cache_dir if cache_dir is not None else snapshot_dir
     fetcher = LocalDirFetcher(Path(args.wheel_dir)) if args.wheel_dir else PyPIFetcher()
-    result = run_scan(
-        Path(args.dir),
-        snapshot,
-        sha,
-        fetcher,
-        member=args.member,
-        cache_dir=cache_dir,
-        diff_fetcher=(
-            LocalDiffDir(Path(args.wheel_dir) / "fix-commits") if args.wheel_dir else GitHubDiffFetcher()
-        ),
-    )
+    with shared(lock_dir, create=cache_dir is not None) if lock_dir is not None else nullcontext():
+        snapshot, sha = select_snapshot(
+            snapshot_dir, Path(args.snapshot).expanduser() if args.snapshot else None, args.snapshot_sha256
+        )
+        result = run_scan(
+            Path(args.dir),
+            snapshot,
+            sha,
+            fetcher,
+            member=args.member,
+            cache_dir=cache_dir,
+            diff_fetcher=(
+                LocalDiffDir(Path(args.wheel_dir) / "fix-commits") if args.wheel_dir else GitHubDiffFetcher()
+            ),
+        )
     reconfigure = getattr(sys.stdout, "reconfigure", None)
     if reconfigure is not None:
         reconfigure(errors="backslashreplace")
