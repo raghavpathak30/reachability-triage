@@ -114,3 +114,11 @@ def test_offline_consumes_budget_slot(tmp_path):
     a, _ = fetch_dist("lib", "1.0", OfflineFetcher(), store, budget=budget, offline=True)
     b, gaps = fetch_dist("other", "1.0", OfflineFetcher(), store, budget=budget, offline=True)
     assert a.status == "not_fetched_offline" and b.status == "budget" and gaps[0].kind == "budget"
+
+
+def test_gap_kind_is_closure_and_unseen_kind():
+    from reachability.scan.models import CLOSURE_GAP_KINDS, Gap, closure_gaps
+    from reachability.scan.unseen import UNSEEN_GAP_KINDS
+
+    assert "not_fetched_offline" in CLOSURE_GAP_KINDS and "not_fetched_offline" in UNSEEN_GAP_KINDS
+    assert closure_gaps([Gap("not_fetched_offline", "lib", "x")]) == 1

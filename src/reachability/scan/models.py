@@ -5,8 +5,8 @@ from typing import Any
 
 @dataclass(frozen=True)
 class Gap:
-    # closure kinds (CLOSURE_GAP_KINDS): no_wheel, budget, unparsed_file, skipped_symlink, unreadable_path,
-    # excluded_dir, collision, dist_error, unresolved_relative_import
+    # closure kinds (CLOSURE_GAP_KINDS): no_wheel, budget, not_fetched_offline, unparsed_file, skipped_symlink,
+    # unreadable_path, excluded_dir, collision, dist_error, unresolved_relative_import
     # other kinds: link_error, fix_commit_unavailable, metadata_skipped
     kind: str
     dist: str | None
@@ -19,7 +19,7 @@ class Gap:
 CLOSURE_GAP_KINDS = frozenset(
     {
         "no_wheel", "budget", "unparsed_file", "skipped_symlink", "unreadable_path",
-        "excluded_dir", "collision", "dist_error", "unresolved_relative_import",
+        "excluded_dir", "collision", "dist_error", "unresolved_relative_import", "not_fetched_offline",
     }
 )
 
