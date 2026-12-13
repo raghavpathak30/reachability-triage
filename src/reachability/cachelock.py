@@ -61,7 +61,7 @@ def exclusive(cache_dir: Path) -> Iterator[None]:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
-            raise CacheLockError("a scan is running and holds the cache lock") from exc
+            raise CacheLockError("a scan is running and holds the cache lock; nothing was deleted") from exc
         except OSError as exc:
             raise CacheLockError(f"cannot lock {cache_dir}: {exc}") from exc
         yield

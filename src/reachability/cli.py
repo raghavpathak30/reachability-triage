@@ -5,7 +5,7 @@ from contextlib import nullcontext
 from pathlib import Path
 
 from reachability.cachedir import default_cache_dir
-from reachability.cachelock import shared
+from reachability.cachelock import CacheLockError, shared
 from reachability.scan.fetch import LocalDirFetcher, PyPIFetcher
 from reachability.scan.fixcommit import GitHubDiffFetcher, LocalDiffDir
 from reachability.scan.inventory import ScanError
@@ -33,6 +33,10 @@ def build_parser() -> argparse.ArgumentParser:
     db_sub = db.add_subparsers(dest="db_command", required=True)
     update = db_sub.add_parser("update", allow_abbrev=False, help="download the OSV PyPI snapshot into the cache")
     update.add_argument("--cache-dir", default=None)
+    cache = sub.add_parser("cache", allow_abbrev=False, help="manage the local wheel and fix-commit cache")
+    cache_sub = cache.add_subparsers(dest="cache_command", required=True)
+    clear = cache_sub.add_parser("clear", allow_abbrev=False, help="delete cached wheels and fix-commit diffs")
+    clear.add_argument("--cache-dir", default=None)
     return parser
 
 
@@ -77,6 +81,15 @@ def _db_update(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cache_clear(args: argparse.Namespace) -> int:
+    from reachability.cacheclear import clear_cache
+
+    cache_dir = Path(args.cache_dir) if args.cache_dir else _user_cache_dir()
+    counts = clear_cache(cache_dir)
+    _write_stdout(f"removed {counts.wheels} wheel entries and {counts.diffs} fix-commit diffs\n")
+    return 0
+
+
 def _scan(args: argparse.Namespace) -> int:
     explicit = Path(args.cache_dir) if args.cache_dir else None
     # --wheel-dir without --cache-dir keeps a scratch wheel store: stand-in wheels must never enter the user cache.
@@ -114,10 +127,14 @@ def main(argv: list[str] | None = None) -> int:
     except SystemExit as exc:
         return exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 2)
     try:
-        return _db_update(args) if args.command == "db" else _scan(args)
+        if args.command == "db":
+            return _db_update(args)
+        if args.command == "cache":
+            return _cache_clear(args)
+        return _scan(args)
     except KeyboardInterrupt:
         return _error(KeyboardInterrupt("interrupted"))
-    except (ScanError, OSError) as exc:
+    except (ScanError, OSError, CacheLockError) as exc:
         return _error(exc)
     except Exception as exc:
         return _error(exc, unexpected=True)
