@@ -21,8 +21,8 @@ def _combined_defs(root: Path, dist="d"):
 
 
 def test_e1_diff(tmp_path):
-    inst = _tree(tmp_path, "inst", {k: v for k, v in mat.e1_wheel_files("1.1.13").items()})
-    fixed = _tree(tmp_path, "fix", {k: v for k, v in mat.e1_wheel_files("1.1.14").items()})
+    inst = _tree(tmp_path, "inst", mat.standin_wheel("langchain-openai", "1.1.13")[2])
+    fixed = _tree(tmp_path, "fix", mat.standin_wheel("langchain-openai", "1.1.14", base="1.1.13")[2])
     write_tree(tmp_path / "app", {"main.py": "x = 1\n"})
     c, installed = _combined_defs(tmp_path)
     try:

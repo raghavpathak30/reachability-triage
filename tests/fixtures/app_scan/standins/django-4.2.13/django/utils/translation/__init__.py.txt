@@ -1,0 +1,128 @@
+from contextlib import ContextDecorator
+from decimal import ROUND_UP, Decimal
+
+from django.utils.autoreload import autoreload_started, file_changed
+from django.utils.functional import lazy
+from django.utils.regex_helper import _lazy_re_compile
+
+__all__ = [
+    "activate",
+    "deactivate",
+    "override",
+    "deactivate_all",
+    "get_language",
+    "get_language_from_request",
+    "get_language_info",
+    "get_language_bidi",
+    "check_for_language",
+    "to_language",
+    "to_locale",
+    "templatize",
+    "gettext",
+    "gettext_lazy",
+    "gettext_noop",
+    "ngettext",
+    "ngettext_lazy",
+    "pgettext",
+    "pgettext_lazy",
+    "npgettext",
+    "npgettext_lazy",
+]
+
+
+
+
+# Here be dragons, so a short explanation of the logic won't hurt:
+# We are trying to solve two problems: (1) access settings, in particular
+# settings.USE_I18N, as late as possible, so that modules can be imported
+# without having to first configure Django, and (2) if some other code creates
+# a reference to one of these functions, don't break that reference when we
+# replace the functions with their real counterparts (once we do access the
+# settings).
+
+
+class Trans:
+
+    def __getattr__(self, real_name):
+        from django.conf import settings
+
+        if settings.USE_I18N:
+            from django.utils.translation import trans_real as trans
+            from django.utils.translation.reloader import (
+                translation_file_changed,
+                watch_for_translation_changes,
+            )
+
+            autoreload_started.connect(
+                watch_for_translation_changes, dispatch_uid="translation_file_changed"
+            )
+            file_changed.connect(
+                translation_file_changed, dispatch_uid="translation_file_changed"
+            )
+        else:
+            from django.utils.translation import trans_null as trans
+        setattr(self, real_name, getattr(trans, real_name))
+        return getattr(trans, real_name)
+
+
+_trans = Trans()
+
+# The Trans class is no more needed, so remove it from the namespace.
+del Trans
+
+
+
+
+
+
+
+
+
+
+
+
+gettext_lazy = lazy(gettext, str)
+pgettext_lazy = lazy(pgettext, str)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+trim_whitespace_re = _lazy_re_compile(r"\s*\n\s*")
+
+
+
+

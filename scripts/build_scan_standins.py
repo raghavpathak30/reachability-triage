@@ -57,6 +57,26 @@ _DJANGO = {
     },
     "django/utils/encoding.py": {"punycode"},
     "django/utils/regex_helper.py": {"_lazy_re_compile"},
+    # the other functions 4.2.14 changes, the modules that import them from html.py, and
+    # Model.asave, which passes `self.save` by reference
+    "django/utils/text.py": set(),
+    "django/utils/translation/__init__.py": {"Trans"},
+    "django/utils/translation/trans_real.py": {"get_supported_language_variant", "parse_accept_lang_header"},
+    "django/core/__init__.py": WHOLE,
+    "django/core/serializers/__init__.py": set(),
+    "django/core/serializers/base.py": set(),
+    "django/core/files/__init__.py": WHOLE,
+    "django/core/files/utils.py": {"validate_file_name"},
+    "django/core/files/storage/__init__.py": WHOLE,
+    "django/core/files/storage/base.py": {"Storage.save"},
+    "django/db/__init__.py": WHOLE,
+    "django/db/models/__init__.py": WHOLE,
+    "django/db/models/base.py": {"Model.save", "Model.asave"},
+    "django/db/models/fields/__init__.py": set(),
+    "django/db/models/fields/files.py": {"FieldFile.save"},
+    "django/contrib/__init__.py": WHOLE,
+    "django/contrib/auth/__init__.py": set(),
+    "django/contrib/auth/hashers.py": {"check_password"},
 }
 _STARLETTE = {
     f"starlette/{m}": WHOLE

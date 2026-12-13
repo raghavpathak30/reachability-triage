@@ -84,55 +84,29 @@ def build_wheel_zip(
     return path
 
 
-_BASE_1_1_13 = '''\
-from __future__ import annotations
+STANDIN_DIR = REPO_ROOT / "tests" / "fixtures" / "app_scan" / "standins"
+FIXCOMMIT_DIR = REPO_ROOT / "tests" / "fixtures" / "app_scan" / "fixcommits"
 
 
-def _count_tokens(text):
-    return len(text.split())
+def standin_wheel(dist: str, version: str, base: str | None = None) -> tuple[str, str, dict[str, str], dict]:
+    """A `_stage` wheel entry from `standins/<dist>-<version>/`, written by scripts/build_scan_standins.py.
+
+    A first-fixed version holds only the modules that differ; `base` names the version that has the rest.
+    """
+    files: dict[str, str] = {}
+    for v in (base, version):
+        if v is not None:
+            root = STANDIN_DIR / f"{dist}-{v}"
+            for src in sorted(root.rglob("*.py.txt")):
+                files[src.relative_to(root).as_posix()[: -len(".txt")]] = src.read_text()
+    info = json.loads((STANDIN_DIR / f"{dist}-{version}" / "wheel.json").read_text())
+    kwargs = {"metadata_requires": tuple(info["requires_dist"]), "entry_points": info["entry_points"]}
+    return dist, version, files, kwargs
 
 
-def _url_to_size(image_source):
-    """Fetch the image and return its size (vulnerable: resolves DNS twice)."""
-    return _count_tokens(image_source)
-
-
-class ChatOpenAI:
-    def get_num_tokens_from_messages(self, messages):
-        return sum(_count_tokens(m) for m in messages)
-'''
-
-_BASE_1_1_14 = '''\
-from __future__ import annotations
-
-
-def _count_tokens(text):
-    return len(text.split()) + 0
-
-
-def _get_ssrf_safe_client(url):
-    return ("pinned", url)
-
-
-def _url_to_size(image_source):
-    """Fetch the image and return its size (fixed: pinned client)."""
-    client = _get_ssrf_safe_client(image_source)
-    return _count_tokens(client[1])
-
-
-class ChatOpenAI:
-    def get_num_tokens_from_messages(self, messages):
-        return sum(_count_tokens(m) for m in messages)
-'''
-
-
-def e1_wheel_files(version: str) -> dict[str, str]:
-    base = _BASE_1_1_13 if version == "1.1.13" else _BASE_1_1_14
-    return {
-        "langchain_openai/__init__.py": "from langchain_openai.chat_models.base import ChatOpenAI\n",
-        "langchain_openai/chat_models/__init__.py": "",
-        "langchain_openai/chat_models/base.py": base,
-    }
+def _langchain_wheels() -> list[tuple[str, str, dict[str, str], dict]]:
+    """langchain-openai 1.1.13 and 1.1.14, cut from the real wheels (E1, E1r, E2, T6, T7)."""
+    return [standin_wheel("langchain-openai", "1.1.13"), standin_wheel("langchain-openai", "1.1.14", base="1.1.13")]
 
 
 def materialize_e1(outdir: Path) -> dict[str, Path | str]:
@@ -148,8 +122,8 @@ def materialize_e1(outdir: Path) -> dict[str, Path | str]:
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(src, dest)
     wheels = outdir / "wheels"
-    for version in ("1.1.13", "1.1.14"):
-        build_wheel_zip("langchain-openai", version, e1_wheel_files(version), wheels)
+    for dist, version, files, kwargs in _langchain_wheels():
+        build_wheel_zip(dist, version, files, wheels, **kwargs)
     snapshot = outdir / SNAPSHOT_NAME
     with zipfile.ZipFile(snapshot, "w") as z:
         for rec in sorted((E1_DIR / "advisories").glob("*.json")):
@@ -188,26 +162,6 @@ def materialize_e1b(outdir: Path) -> dict[str, Path | str]:
 
 EVAL_DIR = REPO_ROOT / "tests" / "fixtures" / "app_scan" / "eval"
 ADVISORY_DIR = REPO_ROOT / "tests" / "fixtures" / "app_scan" / "advisories"
-
-
-STANDIN_DIR = REPO_ROOT / "tests" / "fixtures" / "app_scan" / "standins"
-FIXCOMMIT_DIR = REPO_ROOT / "tests" / "fixtures" / "app_scan" / "fixcommits"
-
-
-def standin_wheel(dist: str, version: str, base: str | None = None) -> tuple[str, str, dict[str, str], dict]:
-    """A `_stage` wheel entry from `standins/<dist>-<version>/`, written by scripts/build_scan_standins.py.
-
-    A first-fixed version holds only the modules that differ; `base` names the version that has the rest.
-    """
-    files: dict[str, str] = {}
-    for v in (base, version):
-        if v is not None:
-            root = STANDIN_DIR / f"{dist}-{v}"
-            for src in sorted(root.rglob("*.py.txt")):
-                files[src.relative_to(root).as_posix()[: -len(".txt")]] = src.read_text()
-    info = json.loads((STANDIN_DIR / f"{dist}-{version}" / "wheel.json").read_text())
-    kwargs = {"metadata_requires": tuple(info["requires_dist"]), "entry_points": info["entry_points"]}
-    return dist, version, files, kwargs
 
 
 def _copy_fix_commits(wheel_out: Path, repo: str) -> None:
@@ -249,10 +203,10 @@ def _stage(outdir: Path, row: str, *, requirements: Path | str, wheels=(), recor
 
 
 def materialize_e2(outdir: Path) -> dict[str, Path | str]:
-    """E2: E1's record and stand-in wheels (layout copied from langchain-openai 1.1.13 / 1.1.14); the app never imports it."""
+    """E2: E1's record and stand-in wheels; the app never imports it."""
     return _stage(
         outdir, "E2", requirements=E1_DIR / "requirements.txt",
-        wheels=[("langchain-openai", v, e1_wheel_files(v), {}) for v in ("1.1.13", "1.1.14")],
+        wheels=_langchain_wheels(),
         records=sorted((E1_DIR / "advisories").glob("*.json")),
     )
 
@@ -328,7 +282,8 @@ def materialize_t3(outdir: Path) -> dict[str, Path | str]:
         "sqlalchemy/dialects/postgresql/psycopg.py": "def import_dbapi():\n    import psycopg\n\n    return psycopg\n",
     }
     return _stage(outdir, "T3", requirements=EVAL_DIR / "T3" / "requirements.txt",
-                  wheels=[("sqlalchemy", "2.0.36", sqla, {}), ("psycopg", "3.2.3", {"psycopg/__init__.py": ""}, {})],
+                  wheels=[("sqlalchemy", "2.0.36", sqla,
+                           {"metadata_requires": ("psycopg >=3.0.7 ; extra == 'postgresql_psycopg'",)}), ("psycopg", "3.2.3", {"psycopg/__init__.py": ""}, {})],
                   records=_synth(4))
 
 
@@ -351,7 +306,7 @@ def materialize_t4(outdir: Path) -> dict[str, Path | str]:
 
 def _e2_like(outdir: Path, row: str) -> dict[str, Path | str]:
     return _stage(outdir, row, requirements=E1_DIR / "requirements.txt",
-                  wheels=[("langchain-openai", v, e1_wheel_files(v), {}) for v in ("1.1.13", "1.1.14")],
+                  wheels=_langchain_wheels(),
                   records=sorted((E1_DIR / "advisories").glob("*.json")), app_dir=EVAL_DIR / "E2" / "app")
 
 
