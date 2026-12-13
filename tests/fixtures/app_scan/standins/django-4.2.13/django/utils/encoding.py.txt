@@ -1,0 +1,66 @@
+import codecs
+import datetime
+import locale
+from decimal import Decimal
+from urllib.parse import quote
+
+from django.utils.functional import Promise
+
+
+
+
+
+
+_PROTECTED_TYPES = (
+    type(None),
+    int,
+    float,
+    Decimal,
+    datetime.datetime,
+    datetime.date,
+    datetime.time,
+)
+
+
+
+
+
+
+
+
+
+
+
+
+# List of byte values that uri_to_iri() decodes from percent encoding.
+# First, the unreserved characters from RFC 3986:
+_ascii_ranges = [[45, 46, 95, 126], range(65, 91), range(97, 123)]
+_hextobyte = {
+    (fmt % char).encode(): bytes((char,))
+    for ascii_range in _ascii_ranges
+    for char in ascii_range
+    for fmt in ["%02x", "%02X"]
+}
+# And then everything above 128, because bytes ≥ 128 are part of multibyte
+# Unicode characters.
+_hexdig = "0123456789ABCDEFabcdef"
+_hextobyte.update(
+    {(a + b).encode(): bytes.fromhex(a + b) for a in _hexdig[8:] for b in _hexdig}
+)
+
+
+
+
+
+
+def punycode(domain):
+    return domain.encode("idna").decode("ascii")
+
+
+
+
+
+
+
+
+DEFAULT_LOCALE_ENCODING = get_system_encoding()

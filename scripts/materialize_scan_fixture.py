@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import json
 import shutil
 import sys
 import zipfile
@@ -25,6 +26,7 @@ E1_DIR = REPO_ROOT / "tests" / "fixtures" / "app_scan" / "eval" / "E1"
 E1B_DIR = REPO_ROOT / "tests" / "fixtures" / "app_scan" / "eval" / "E1b"
 FIXED_DATE_TIME = (2026, 1, 1, 0, 0, 0)
 SNAPSHOT_NAME = "osv-pypi-2026-11-12.zip"
+SNAPSHOT_NAME_S3 = "osv-pypi-2026-12-12.zip"  # rows whose records come from that snapshot (DECISIONS §35)
 
 
 def _record_hash(data: bytes) -> str:
@@ -188,8 +190,33 @@ EVAL_DIR = REPO_ROOT / "tests" / "fixtures" / "app_scan" / "eval"
 ADVISORY_DIR = REPO_ROOT / "tests" / "fixtures" / "app_scan" / "advisories"
 
 
+STANDIN_DIR = REPO_ROOT / "tests" / "fixtures" / "app_scan" / "standins"
+FIXCOMMIT_DIR = REPO_ROOT / "tests" / "fixtures" / "app_scan" / "fixcommits"
+
+
+def standin_wheel(dist: str, version: str, base: str | None = None) -> tuple[str, str, dict[str, str], dict]:
+    """A `_stage` wheel entry from `standins/<dist>-<version>/`, written by scripts/build_scan_standins.py.
+
+    A first-fixed version holds only the modules that differ; `base` names the version that has the rest.
+    """
+    files: dict[str, str] = {}
+    for v in (base, version):
+        if v is not None:
+            root = STANDIN_DIR / f"{dist}-{v}"
+            for src in sorted(root.rglob("*.py.txt")):
+                files[src.relative_to(root).as_posix()[: -len(".txt")]] = src.read_text()
+    info = json.loads((STANDIN_DIR / f"{dist}-{version}" / "wheel.json").read_text())
+    kwargs = {"metadata_requires": tuple(info["requires_dist"]), "entry_points": info["entry_points"]}
+    return dist, version, files, kwargs
+
+
+def _copy_fix_commits(wheel_out: Path, repo: str) -> None:
+    """Put the committed diffs of `<owner>/<repo>` where LocalDiffDir reads them."""
+    shutil.copytree(FIXCOMMIT_DIR / repo, wheel_out / "fix-commits" / repo)
+
+
 def _stage(outdir: Path, row: str, *, requirements: Path | str, wheels=(), records=(), app_dir: Path | None = None,
-           wheel_dir: bool = True) -> dict[str, Path | str]:
+           wheel_dir: bool = True, snapshot_name: str = SNAPSHOT_NAME) -> dict[str, Path | str]:
     """Common layout: OUTDIR/app (from `<row>/app/*.py.txt` + requirements), OUTDIR/wheels, a snapshot zip."""
     outdir = Path(outdir)
     app = outdir / "app"
@@ -213,7 +240,7 @@ def _stage(outdir: Path, row: str, *, requirements: Path | str, wheels=(), recor
         (app / "requirements.txt").write_text(requirements(built))
     else:
         (app / "requirements.txt").write_text(requirements)
-    snapshot = outdir / SNAPSHOT_NAME
+    snapshot = outdir / snapshot_name
     with zipfile.ZipFile(snapshot, "w") as z:
         for rec in sorted(records, key=lambda p: p.name):
             z.writestr(rec.name, rec.read_bytes())
@@ -257,11 +284,9 @@ def materialize_e4w(outdir: Path) -> dict[str, Path | str]:
 
 
 def materialize_t5(outdir: Path) -> dict[str, Path | str]:
-    """T5: `mailguard` is a synthetic dist that requires and imports dkimpy (sdist-only, no wheel)."""
-    files = {"mailguard/__init__.py": "import dkim\n\n\ndef check(message):\n    return dkim.verify(message)\n"}
+    """T5: `emails` 1.1.3 (cut from the real wheel) requires and imports dkimpy, which is sdist-only (no wheel)."""
     return _stage(outdir, "T5", requirements=EVAL_DIR / "T5" / "requirements.txt",
-                  wheels=[("mailguard", "1.0.0", files, {"metadata_requires": ("dkimpy>=1.0",)})],
-                  records=_synth(1))
+                  wheels=[standin_wheel("emails", "1.1.3")], records=_synth(1))
 
 
 def materialize_t1(outdir: Path) -> dict[str, Path | str]:
@@ -344,34 +369,99 @@ def materialize_t7(outdir: Path) -> dict[str, Path | str]:
     return r
 
 
-def materialize_t9(outdir: Path) -> dict[str, Path | str]:
+_CLICK = ("click", "8.1.7", {"click/__init__.py": "from click.core import Command\n",
+                             "click/core.py": "class Command:\n    pass\n"}, {})
+LOCKFILE_DIR = REPO_ROOT / "tests" / "fixtures" / "app_scan" / "lockfiles"
+
+
+def materialize_t9(outdir: Path, click_sha256: str | None = None) -> dict[str, Path | str]:
     """T9: inventory row. click 8.1.7 stand-in (layout of click 8.1.7: `click/__init__.py`, `click/core.py`); the first
-    bogus `--hash` of click is rewritten to the stand-in wheel's sha256 in the materialised copy only."""
-    lock = (REPO_ROOT / "tests" / "fixtures" / "app_scan" / "lockfiles" / "T9" / "requirements.txt").read_text()
+    bogus `--hash` of click is rewritten in the materialised copy only, to the stand-in wheel's sha256 or to
+    `click_sha256` (the real wheel's, for the real-wheel lane)."""
+    lock = (LOCKFILE_DIR / "T9" / "requirements.txt").read_text()
 
     def requirements(built: list[Path]) -> str:
-        digest = hashlib.sha256(built[0].read_bytes()).hexdigest()
+        digest = click_sha256 or hashlib.sha256(built[0].read_bytes()).hexdigest()
         return lock.replace("a" * 64, digest, 1)
 
-    return _stage(outdir, "T9", requirements=requirements,
-                  wheels=[("click", "8.1.7", {"click/__init__.py": "from click.core import Command\n",
-                                              "click/core.py": "class Command:\n    pass\n"}, {})],
+    return _stage(outdir, "T9", requirements=requirements, wheels=[_CLICK],
                   records=[ADVISORY_DIR / "GHSA-4j2p-28q2-5m79.json", ADVISORY_DIR / "PYSEC-2026-3804.json"])
+
+
+def materialize_t10(outdir: Path) -> dict[str, Path | str]:
+    """T10: jinja2 and werkzeug unpinned; the records are every live member of their 25 advisory groups."""
+    return _stage(outdir, "T10", requirements=LOCKFILE_DIR / "T10" / "requirements.txt", wheels=[_CLICK],
+                  records=sorted((EVAL_DIR / "T10" / "advisories").glob("*.json")), snapshot_name=SNAPSHOT_NAME_S3)
+
+
+def materialize_m1(outdir: Path) -> dict[str, Path | str]:
+    """M1: a malicious record; the package is gone from PyPI, so there is no wheel."""
+    return _stage(outdir, "M1", requirements=LOCKFILE_DIR / "M1" / "requirements.txt",
+                  records=[ADVISORY_DIR / "MAL-2023-10.json"])
+
+
+def _standin_row(outdir: Path, row: str, pins, *, record_row: str | None = None, fix_repo: str | None = None):
+    """A row whose wheels are cut from the real ones. `pins`: (dist, installed, first fixed or None)."""
+    wheels = []
+    for dist, installed, fixed in pins:
+        wheels.append(standin_wheel(dist, installed))
+        if fixed is not None:
+            wheels.append(standin_wheel(dist, fixed, base=installed))
+    r = _stage(outdir, row, requirements=EVAL_DIR / row / "requirements.txt", wheels=wheels,
+               records=sorted((EVAL_DIR / (record_row or row) / "advisories").glob("*.json")),
+               snapshot_name=SNAPSHOT_NAME if record_row == "E1" else SNAPSHOT_NAME_S3)
+    if fix_repo is not None:
+        _copy_fix_commits(Path(r["wheels"]), fix_repo)
+    return r
+
+
+def materialize_e1r(outdir: Path) -> dict[str, Path | str]:
+    """E1r: E1's record; the app builds a ChatOpenAI and counts the tokens of a message with an image URL."""
+    return _standin_row(outdir, "E1r", [("langchain-openai", "1.1.13", "1.1.14")], record_row="E1")
+
+
+def materialize_e3(outdir: Path) -> dict[str, Path | str]:
+    """E3: the app only signs (XMLSigner)."""
+    return _standin_row(outdir, "E3", [("signxml", "4.0.3", "4.0.4")], fix_repo="xml-security/signxml")
+
+
+def materialize_e3r(outdir: Path) -> dict[str, Path | str]:
+    """E3r: E3's record; the app verifies (XMLVerifier().verify)."""
+    return _standin_row(outdir, "E3r", [("signxml", "4.0.3", "4.0.4")], record_row="E3", fix_repo="xml-security/signxml")
+
+
+def materialize_e5(outdir: Path) -> dict[str, Path | str]:
+    """E5: the app calls django.utils.html.urlize."""
+    return _standin_row(outdir, "E5", [("django", "4.2.13", "4.2.14")], fix_repo="django/django")
+
+
+def materialize_e6(outdir: Path) -> dict[str, Path | str]:
+    """E6: the app mounts StaticFiles; its record names no fix commit."""
+    return _standin_row(outdir, "E6", [("starlette", "1.0.1", "1.1.0")])
+
+
+def materialize_t8(outdir: Path) -> dict[str, Path | str]:
+    """T8: a Flask view reads request.form."""
+    return _standin_row(outdir, "T8", [("flask", "3.0.3", None), ("werkzeug", "3.0.5", "3.0.6")],
+                        fix_repo="pallets/werkzeug")
 
 
 ROWS = {
     "E2": materialize_e2, "E4": materialize_e4, "E4w": materialize_e4w, "T1": materialize_t1,
     "T2": materialize_t2, "T3": materialize_t3, "T4": materialize_t4, "T5": materialize_t5,
     "T6": materialize_t6, "T7": materialize_t7, "T9": materialize_t9,
+    "E1r": materialize_e1r, "E3": materialize_e3, "E3r": materialize_e3r, "E5": materialize_e5, "E6": materialize_e6,
+    "M1": materialize_m1, "T8": materialize_t8, "T10": materialize_t10,
 }
+ALL_ROWS = {"E1": materialize_e1, "E1b": materialize_e1b, **ROWS}
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("outdir")
-    parser.add_argument("--fixture", choices=["E1", "E1b", *ROWS], default="E1")
+    parser.add_argument("--fixture", choices=list(ALL_ROWS), default="E1")
     args = parser.parse_args()
-    fn = {"E1": materialize_e1, "E1b": materialize_e1b, **ROWS}[args.fixture]
+    fn = ALL_ROWS[args.fixture]
     result = fn(Path(args.outdir))
     sys.stdout.write(
         f"app: {result['app']}\nwheels: {result['wheels']}\nsnapshot: {result['snapshot']}\nsha256: {result['sha256']}\n"

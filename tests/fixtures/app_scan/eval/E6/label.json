@@ -1,0 +1,29 @@
+{
+ "id": "E6",
+ "advisories": {
+  "GHSA-wqp7-x3pw-xc5r": {
+   "verdict": [
+    "unknown"
+   ],
+   "evidence_level": [
+    "module_imported_by_app"
+   ],
+   "reason_code": [
+    "NO_PATH_FOUND",
+    "PATH_TO_UNCONFIRMED_TARGET"
+   ]
+  }
+ },
+ "inventory": {
+  "starlette": {
+   "version": "1.0.1",
+   "status": "pinned"
+  }
+ },
+ "closure_complete": true,
+ "closure_gap_kinds": [],
+ "malicious": [],
+ "summary_lead": null,
+ "record_snapshot_sha256": "465c2bcd46e4e8f90b41d8d6e23f218394f82796c547f1fcf9db156948964faa",
+ "note": "the app mounts StaticFiles; the framework, not the app, calls it"
+}

@@ -1,0 +1,30 @@
+{
+ "id": "E3r",
+ "advisories": {
+  "GHSA-gmhf-gg8w-jw42": {
+   "verdict": [
+    "reachable",
+    "unknown"
+   ],
+   "evidence_level": [
+    "path_proven",
+    "module_imported_by_app"
+   ],
+   "true_symbols": [
+    "signxml.verifier:XMLVerifier.verify"
+   ]
+  }
+ },
+ "inventory": {
+  "signxml": {
+   "version": "4.0.3",
+   "status": "pinned"
+  }
+ },
+ "closure_complete": true,
+ "closure_gap_kinds": [],
+ "malicious": [],
+ "summary_lead": null,
+ "record_snapshot_sha256": "465c2bcd46e4e8f90b41d8d6e23f218394f82796c547f1fcf9db156948964faa",
+ "note": "E3's record; the app calls XMLVerifier().verify(...). No reason set in §4: any code the registry allows for the level."
+}

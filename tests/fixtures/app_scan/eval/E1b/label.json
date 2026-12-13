@@ -13,5 +13,31 @@
  "diff_sha256": {
   "agronholm/anyio/eb562e6462ee46b1904e50b02ce00a858cdeb200.diff": "6d50bfdb97a761356948824e9e3eaa813b48816359ab3e0a499e3c9d014b0ad3"
  },
- "note": "real advisory record (verbatim), real PyPI wheels, real fix-commit diff; a regression gate, not independent evidence (open-webui measured GHSA-3w57 in S1.5)"
+ "note": "real advisory record (verbatim), real PyPI wheels, real fix-commit diff; a regression gate, not independent evidence (open-webui measured GHSA-3w57 in S1.5)",
+ "advisories": {
+  "GHSA-3w57-8xmc-8v26": {
+   "verdict": [
+    "reachable"
+   ],
+   "evidence_level": [
+    "path_proven"
+   ],
+   "reason_code": [
+    null
+   ],
+   "true_symbols": [
+    "anyio._core._subprocesses:open_process"
+   ]
+  }
+ },
+ "inventory": {
+  "anyio": {
+   "version": "4.14.0",
+   "status": "pinned"
+  }
+ },
+ "closure_complete": true,
+ "closure_gap_kinds": [],
+ "malicious": [],
+ "summary_lead": null
 }

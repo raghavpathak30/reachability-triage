@@ -1,0 +1,19 @@
+from langchain_openai import ChatOpenAI
+
+MESSAGES = [
+    (
+        "user",
+        [
+            {"type": "text", "text": "What is in this picture?"},
+            {"type": "image_url", "image_url": {"url": "https://example.com/image.png"}},
+        ],
+    )
+]
+
+
+def main():
+    return ChatOpenAI(model="gpt-4o").get_num_tokens_from_messages(MESSAGES)
+
+
+if __name__ == "__main__":
+    main()

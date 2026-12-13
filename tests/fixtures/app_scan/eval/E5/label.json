@@ -1,0 +1,31 @@
+{
+ "id": "E5",
+ "advisories": {
+  "GHSA-qg2p-9jwr-mmqf": {
+   "verdict": [
+    "reachable",
+    "unknown"
+   ],
+   "evidence_level": [
+    "path_proven",
+    "module_imported_by_app"
+   ],
+   "true_symbols": [
+    "django.utils.html:Urlizer.trim_punctuation",
+    "django.utils.html:urlize"
+   ]
+  }
+ },
+ "inventory": {
+  "django": {
+   "version": "4.2.13",
+   "status": "pinned"
+  }
+ },
+ "closure_complete": true,
+ "closure_gap_kinds": [],
+ "malicious": [],
+ "summary_lead": null,
+ "record_snapshot_sha256": "465c2bcd46e4e8f90b41d8d6e23f218394f82796c547f1fcf9db156948964faa",
+ "note": "the app calls django.utils.html.urlize. No reason set in §4: any code the registry allows for the level."
+}

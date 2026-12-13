@@ -1,0 +1,1037 @@
+diff --git a/docs/http.rst b/docs/http.rst
+index d0d7bd775..0f16cc8fa 100644
+--- a/docs/http.rst
++++ b/docs/http.rst
+@@ -158,5 +158,3 @@ environments for unittesting you might want to use the
+ .. autoclass:: FormDataParser
+ 
+ .. autofunction:: parse_form_data
+-
+-.. autofunction:: parse_multipart_headers
+diff --git a/setup.py b/setup.py
+index 3798d27f5..4c31c98f8 100644
+--- a/setup.py
++++ b/setup.py
+@@ -1,4 +1,8 @@
+ from setuptools import setup
+ 
+ # Metadata goes in setup.cfg. These are here for GitHub's dependency graph.
+-setup(name="Werkzeug", extras_require={"watchdog": ["watchdog"]})
++setup(
++    name="Werkzeug",
++    install_requires=["dataclasses; python_version < '3.7'"],
++    extras_require={"watchdog": ["watchdog"]},
++)
+diff --git a/src/werkzeug/_internal.py b/src/werkzeug/_internal.py
+index 6af247b44..afb7f3f33 100644
+--- a/src/werkzeug/_internal.py
++++ b/src/werkzeug/_internal.py
+@@ -131,7 +131,7 @@ def _to_str(x, charset=_default_encoding, errors="strict", allow_none_charset=Fa
+     if x is None or isinstance(x, str):
+         return x
+ 
+-    if not isinstance(x, bytes):
++    if not isinstance(x, (bytes, bytearray)):
+         return str(x)
+ 
+     if charset is None:
+diff --git a/src/werkzeug/formparser.py b/src/werkzeug/formparser.py
+index f5875d560..1f88bb5b5 100644
+--- a/src/werkzeug/formparser.py
++++ b/src/werkzeug/formparser.py
+@@ -1,10 +1,9 @@
+-import codecs
+ import typing as t
++import warnings
+ from functools import update_wrapper
+ from io import BytesIO
+ from itertools import chain
+-from itertools import repeat
+-from itertools import tee
++from typing import Union
+ 
+ from . import exceptions
+ from ._internal import _to_str
+@@ -12,10 +11,16 @@
+ from .datastructures import Headers
+ from .datastructures import MultiDict
+ from .http import parse_options_header
++from .sansio.multipart import Data
++from .sansio.multipart import Epilogue
++from .sansio.multipart import Field
++from .sansio.multipart import File
++from .sansio.multipart import MultipartDecoder
++from .sansio.multipart import NeedData
+ from .urls import url_decode_stream
++from .wsgi import _make_chunk_iter
+ from .wsgi import get_content_length
+ from .wsgi import get_input_stream
+-from .wsgi import make_line_iter
+ 
+ # there are some platforms where SpooledTemporaryFile is not available.
+ # In that case we need to provide a fallback.
+@@ -323,12 +328,16 @@ def _line_parse(line: str) -> t.Tuple[str, bool]:
+ def parse_multipart_headers(iterable: t.Iterable[bytes]) -> Headers:
+     """Parses multipart headers from an iterable that yields lines (including
+     the trailing newline symbol).  The iterable has to be newline terminated.
+-
+     The iterable will stop at the line where the headers ended so it can be
+     further consumed.
+-
+     :param iterable: iterable of strings that are newline terminated
+     """
++    warnings.warn(
++        "'parse_multipart_headers' is deprecated and will be removed in"
++        " Werkzeug version 2.1.",
++        DeprecationWarning,
++        stacklevel=2,
++    )
+     result: t.List[t.Tuple[str, str]] = []
+ 
+     for b_line in iterable:
+@@ -354,12 +363,6 @@ def parse_multipart_headers(iterable: t.Iterable[bytes]) -> Headers:
+     return Headers(result)
+ 
+ 
+-_begin_form = "begin_form"
+-_begin_file = "begin_file"
+-_cont = "cont"
+-_end = "end"
+-
+-
+ class MultiPartParser:
+     def __init__(
+         self,
+@@ -384,51 +387,11 @@ def __init__(
+ 
+         self.cls = cls
+ 
+-        # make sure the buffer size is divisible by four so that we can base64
+-        # decode chunk by chunk
+-        assert buffer_size % 4 == 0, "buffer size has to be divisible by 4"
+-        # also the buffer size has to be at least 1024 bytes long or long headers
+-        # will freak out the system
+-        assert buffer_size >= 1024, "buffer size has to be at least 1KB"
+         self.buffer_size = buffer_size
+ 
+-    def _fix_ie_filename(self, filename: str) -> str:
+-        """Internet Explorer 6 transmits the full file name if a file is
+-        uploaded.  This function strips the full path if it thinks the
+-        filename is Windows-like absolute.
+-        """
+-        if filename[1:3] == ":\\" or filename[:2] == "\\\\":
+-            return filename.split("\\")[-1]
+-
+-        return filename
+-
+-    def _find_terminator(self, iterator: t.Iterable[bytes]) -> bytes:
+-        """The terminator might have some additional newlines before it.
+-        There is at least one application that sends additional newlines
+-        before headers (the python setuptools package).
+-        """
+-        for line in iterator:
+-            if not line:
+-                break
+-
+-            line = line.strip()
+-
+-            if line:
+-                return line
+-
+-        return b""
+-
+     def fail(self, message: str) -> "t.NoReturn":
+         raise ValueError(message)
+ 
+-    def get_part_encoding(self, headers: Headers) -> t.Optional[str]:
+-        transfer_encoding: t.Optional[str] = headers.get("content-transfer-encoding")
+-
+-        if transfer_encoding in {"base64", "quoted-printable"}:
+-            return transfer_encoding
+-
+-        return None
+-
+     def get_part_charset(self, headers: Headers) -> str:
+         # Figure out input charset for current part
+         content_type = headers.get("content-type")
+@@ -440,209 +403,79 @@ def get_part_charset(self, headers: Headers) -> str:
+         return self.charset
+ 
+     def start_file_streaming(
+-        self, filename: str, headers: Headers, total_content_length: int
+-    ) -> t.Tuple[str, t.BinaryIO]:
+-        if isinstance(filename, bytes):
+-            filename = filename.decode(self.charset, self.errors)
+-
+-        filename = self._fix_ie_filename(filename)
+-        content_type = headers.get("content-type")
++        self, event: File, total_content_length: int
++    ) -> t.BinaryIO:
++        content_type = event.headers.get("content-type")
+ 
+         try:
+-            content_length = int(headers["content-length"])
++            content_length = int(event.headers["content-length"])
+         except (KeyError, ValueError):
+             content_length = 0
+ 
+         container = self.stream_factory(
+             total_content_length=total_content_length,
+-            filename=filename,
++            filename=event.filename,
+             content_type=content_type,
+             content_length=content_length,
+         )
+-        return filename, container
++        return container
+ 
+-    def in_memory_threshold_reached(self, size: int) -> None:
+-        raise exceptions.RequestEntityTooLarge()
++    def parse(
++        self, stream: t.BinaryIO, boundary: bytes, content_length: int
++    ) -> t.Tuple[MultiDict, MultiDict]:
++        container: t.Union[t.BinaryIO, t.List[bytes]]
++        _write: t.Callable[[bytes], t.Any]
+ 
+-    def parse_lines(
+-        self,
+-        file: t.BinaryIO,
+-        boundary: bytes,
+-        content_length: int,
+-        cap_at_buffer: bool = True,
+-    ) -> t.Iterator[
+-        t.Tuple[
+-            str, t.Union[t.Tuple[Headers, str], t.Tuple[Headers, str, str], bytes, None]
+-        ]
+-    ]:
+-        """Generate parts of
+-        ``('begin_form', (headers, name))``
+-        ``('begin_file', (headers, name, filename))``
+-        ``('cont', bytes)``
+-        ``('end', None)``
+-
+-        Always obeys the grammar
+-        parts = ( begin_form cont* end |
+-                  begin_file cont* end )*
+-        """
+-        next_part = b"--" + boundary
+-        last_part = next_part + b"--"
+         iterator = chain(
+-            make_line_iter(
+-                file,
++            _make_chunk_iter(
++                stream,
+                 limit=content_length,
+                 buffer_size=self.buffer_size,
+-                cap_at_buffer=cap_at_buffer,
+             ),
+-            repeat(b""),
++            [None],
+         )
+-        terminator = self._find_terminator(iterator)
+-
+-        if terminator == last_part:
+-            return
+-        elif terminator != next_part:
+-            self.fail("Expected boundary at start of multipart data")
+-
+-        while terminator != last_part:
+-            headers = parse_multipart_headers(iterator)
+-            disposition = headers.get("content-disposition")
+-
+-            if disposition is None:
+-                self.fail("Missing Content-Disposition header")
+-
+-            disposition, extra = parse_options_header(disposition)
+-            transfer_encoding = self.get_part_encoding(headers)
+-            name = t.cast(str, extra.get("name"))
+-            filename = extra.get("filename")
+-
+-            # if no content type is given we stream into memory.  A list is
+-            # used as a temporary container.
+-            if filename is None:
+-                yield _begin_form, (headers, name)
+-            # otherwise we parse the rest of the headers and ask the stream
+-            # factory for something we can write in.
+-            else:
+-                yield _begin_file, (headers, name, filename)
+-
+-            buf = b""
+ 
+-            for line in iterator:
+-                if not line:
+-                    self.fail("unexpected end of stream")
+-
+-                if line[:2] == b"--":
+-                    terminator = line.rstrip()
+-
+-                    if terminator in {next_part, last_part}:
+-                        break
+-
+-                if transfer_encoding is not None:
+-                    if transfer_encoding == "base64":
+-                        transfer_encoding = "base64_codec"
+-
+-                    try:
+-                        line = codecs.decode(line, transfer_encoding)  # type: ignore
+-                    except Exception:
+-                        self.fail("could not decode transfer encoded chunk")
+-
+-                # we have something in the buffer from the last iteration.
+-                # this is usually a newline delimiter.
+-                if buf:
+-                    yield _cont, buf
+-
+-                # If the line ends with windows CRLF we write everything except
+-                # the last two bytes.  In all other cases however we write
+-                # everything except the last byte.  If it was a newline, that's
+-                # fine, otherwise it does not matter because we will write it
+-                # the next iteration.  this ensures we do not write the
+-                # final newline into the stream.  That way we do not have to
+-                # truncate the stream.  However we do have to make sure that
+-                # if something else than a newline is in there we write it
+-                # out.
+-                if line[-2:] == b"\r\n":
+-                    buf = b"\r\n"
+-                    cutoff = -2
+-                else:
+-                    buf = line[-1:]
+-                    cutoff = -1
+-
+-                yield _cont, line[:cutoff]
+-            else:
+-                raise ValueError("unexpected end of part")
+-
+-            # if we have a leftover in the buffer that is not a newline
+-            # character we have to flush it, otherwise we will chop of
+-            # certain values.
+-            if buf not in {b"", b"\r", b"\n", b"\r\n"}:
+-                yield _cont, buf
+-
+-            yield _end, None
+-
+-    def parse_parts(
+-        self, file: t.BinaryIO, boundary: bytes, content_length: int
+-    ) -> t.Iterator[t.Tuple[str, t.Tuple[str, t.Union[str, FileStorage]]]]:
+-        """Generate ``('file', (name, val))`` and
+-        ``('form', (name, val))`` parts.
+-        """
+-        in_memory = 0
+-        guard_memory: bool
+-        is_file: bool
+-        container: t.Union[t.BinaryIO, t.List[bytes]]
+-        _write: t.Callable[[bytes], t.Any]
+-        headers: Headers
+-        name: str
+-        filename: str
+-
+-        for ellt, ell in self.parse_lines(file, boundary, content_length):
+-            if ellt == _begin_file:
+-                headers, name, filename = t.cast(t.Tuple[Headers, str, str], ell)
+-                is_file = True
+-                guard_memory = False
+-                filename, container = self.start_file_streaming(
+-                    filename, headers, content_length
+-                )
+-                _write = container.write
+-
+-            elif ellt == _begin_form:
+-                headers, name = t.cast(t.Tuple[Headers, str], ell)
+-                is_file = False
+-                container = []
+-                _write = container.append
+-                guard_memory = self.max_form_memory_size is not None
+-
+-            elif ellt == _cont:
+-                ell = t.cast(bytes, ell)
+-                _write(ell)
+-                # if we write into memory and there is a memory size limit we
+-                # count the number of bytes in memory and raise an exception if
+-                # there is too much data in memory.
+-                if guard_memory:
+-                    in_memory += len(ell)
+-
+-                    if in_memory > self.max_form_memory_size:  # type: ignore
+-                        self.in_memory_threshold_reached(in_memory)
+-
+-            elif ellt == _end:
+-                if is_file:
+-                    container = t.cast(t.BinaryIO, container)
+-                    container.seek(0)
+-                    yield (
+-                        "file",
+-                        (name, FileStorage(container, filename, name, headers=headers)),
+-                    )
+-                else:
+-                    part_charset = self.get_part_charset(headers)
+-                    yield (
+-                        "form",
+-                        (name, b"".join(container).decode(part_charset, self.errors)),
+-                    )
+-
+-    def parse(
+-        self, file: t.BinaryIO, boundary: bytes, content_length: int
+-    ) -> t.Tuple[MultiDict, MultiDict]:
+-        form_stream, file_stream = tee(
+-            self.parse_parts(file, boundary, content_length), 2
+-        )
+-        form = (v for t, v in form_stream if t == "form")
+-        files = (v for t, v in file_stream if t == "file")
+-        return self.cls(form), self.cls(files)
++        parser = MultipartDecoder(boundary, self.max_form_memory_size)
++
++        fields = []
++        files = []
++
++        current_part: Union[Field, File]
++        for data in iterator:
++            parser.receive_data(data)
++            event = parser.next_event()
++            while not isinstance(event, (Epilogue, NeedData)):
++                if isinstance(event, Field):
++                    current_part = event
++                    container = []
++                    _write = container.append
++                elif isinstance(event, File):
++                    current_part = event
++                    container = self.start_file_streaming(event, content_length)
++                    _write = container.write
++                elif isinstance(event, Data):
++                    _write(event.data)
++                    if not event.more_data:
++                        if isinstance(current_part, Field):
++                            value = b"".join(container).decode(
++                                self.get_part_charset(current_part.headers), self.errors
++                            )
++                            fields.append((current_part.name, value))
++                        else:
++                            container = t.cast(t.BinaryIO, container)
++                            container.seek(0)
++                            files.append(
++                                (
++                                    current_part.name,
++                                    FileStorage(
++                                        container,
++                                        current_part.filename,
++                                        current_part.name,
++                                        headers=current_part.headers,
++                                    ),
++                                )
++                            )
++
++                event = parser.next_event()
++
++        return self.cls(fields), self.cls(files)
+diff --git a/src/werkzeug/sansio/multipart.py b/src/werkzeug/sansio/multipart.py
+new file mode 100644
+index 000000000..c8699f714
+--- /dev/null
++++ b/src/werkzeug/sansio/multipart.py
+@@ -0,0 +1,243 @@
++import re
++from dataclasses import dataclass
++from enum import auto
++from enum import Enum
++from typing import cast
++from typing import List
++from typing import Optional
++from typing import Tuple
++
++from .._internal import _to_bytes
++from .._internal import _to_str
++from ..datastructures import Headers
++from ..exceptions import RequestEntityTooLarge
++from ..http import parse_options_header
++
++
++class Event:
++    pass
++
++
++@dataclass(frozen=True)
++class Preamble(Event):
++    data: bytes
++
++
++@dataclass(frozen=True)
++class Field(Event):
++    name: str
++    headers: Headers
++
++
++@dataclass(frozen=True)
++class File(Event):
++    name: str
++    filename: str
++    headers: Headers
++
++
++@dataclass(frozen=True)
++class Data(Event):
++    data: bytes
++    more_data: bool
++
++
++@dataclass(frozen=True)
++class Epilogue(Event):
++    data: bytes
++
++
++class NeedData(Event):
++    pass
++
++
++NEED_DATA = NeedData()
++
++
++class State(Enum):
++    PREAMBLE = auto()
++    PART = auto()
++    DATA = auto()
++    EPILOGUE = auto()
++    COMPLETE = auto()
++
++
++# Multipart line breaks MUST be CRLF (\r\n) by RFC-7578, except that
++# many implementations break this and either use CR or LF alone.
++LINE_BREAK = b"(?:\r\n|\n|\r)"
++BLANK_LINE_RE = re.compile(b"(?:\r\n\r\n|\r\r|\n\n)", re.MULTILINE)
++LINE_BREAK_RE = re.compile(LINE_BREAK, re.MULTILINE)
++# Header values can be continued via a space or tab after the linebreak, as
++# per RFC2231
++HEADER_CONTINUATION_RE = re.compile(b"%s[ \t]" % LINE_BREAK, re.MULTILINE)
++
++
++class MultipartDecoder:
++    """Decodes a multipart message as bytes into Python events.
++
++    The part data is returned as available to allow the caller to save
++    the data from memory to disk, if desired.
++    """
++
++    def __init__(
++        self,
++        boundary: bytes,
++        max_form_memory_size: Optional[int] = None,
++    ) -> None:
++        self.buffer = bytearray()
++        self.complete = False
++        self.max_form_memory_size = max_form_memory_size
++        self.state = State.PREAMBLE
++
++        # Note in the below \h i.e. horizontal whitespace is used
++        # as [^\S\n\r] as \h isn't supported in python.
++
++        # The preamble must end with a boundary where the boundary is
++        # prefixed by a line break, RFC2046. Except that many
++        # implementations including Werkzeug's tests omit the line
++        # break prefix. In addition the first boundary could be the
++        # epilogue boundary (for empty form-data) hence the matching
++        # group to understand if it is an epilogue boundary.
++        self.preamble_re = re.compile(
++            br"%s?--%s(--[^\S\n\r]*%s?|[^\S\n\r]*%s)"
++            % (LINE_BREAK, boundary, LINE_BREAK, LINE_BREAK),
++            re.MULTILINE,
++        )
++        # A boundary must include a line break prefix and suffix, and
++        # may include trailing whitespace. In addition the boundary
++        # could be the epilogue boundary hence the matching group to
++        # understand if it is an epilogue boundary.
++        self.boundary_re = re.compile(
++            br"%s--%s(--[^\S\n\r]*%s?|[^\S\n\r]*%s)"
++            % (LINE_BREAK, boundary, LINE_BREAK, LINE_BREAK),
++            re.MULTILINE,
++        )
++
++    def receive_data(self, data: Optional[bytes]) -> None:
++        if data is None:
++            self.complete = True
++        elif (
++            self.max_form_memory_size is not None
++            and len(self.buffer) + len(data) > self.max_form_memory_size
++        ):
++            raise RequestEntityTooLarge()
++        else:
++            self.buffer.extend(data)
++
++    def next_event(self) -> Event:
++        event: Event = NEED_DATA
++
++        if self.state == State.PREAMBLE:
++            match = self.preamble_re.search(self.buffer)
++            if match is not None:
++                if match.group(1).startswith(b"--"):
++                    self.state = State.EPILOGUE
++                else:
++                    self.state = State.PART
++                data = bytes(self.buffer[: match.start()])
++                del self.buffer[: match.end()]
++                event = Preamble(data=data)
++
++        elif self.state == State.PART:
++            match = BLANK_LINE_RE.search(self.buffer)
++            if match is not None:
++                headers = self._parse_headers(self.buffer[: match.start()])
++                del self.buffer[: match.end()]
++
++                if "content-disposition" not in headers:
++                    raise ValueError("Missing Content-Disposition header")
++
++                disposition, extra = parse_options_header(
++                    headers["content-disposition"]
++                )
++                name = cast(str, extra.get("name"))
++                filename = extra.get("filename")
++                if filename is not None:
++                    event = File(
++                        filename=filename,
++                        headers=headers,
++                        name=name,
++                    )
++                else:
++                    event = Field(
++                        headers=headers,
++                        name=name,
++                    )
++                self.state = State.DATA
++
++        elif self.state == State.DATA:
++            # Return up to the last line break as data, anything past
++            # that line break could be a boundary - more data may be
++            # required to know for sure.
++            lines = list(LINE_BREAK_RE.finditer(self.buffer))
++            if len(lines):
++                data_length = del_index = lines[-1].start()
++                match = self.boundary_re.search(self.buffer)
++                if match is not None:
++                    if match.group(1).startswith(b"--"):
++                        self.state = State.EPILOGUE
++                    else:
++                        self.state = State.PART
++                    data_length = match.start()
++                    del_index = match.end()
++
++                data = bytes(self.buffer[:data_length])
++                del self.buffer[:del_index]
++                more_data = match is None
++                if data or not more_data:
++                    event = Data(data=data, more_data=more_data)
++
++        elif self.state == State.EPILOGUE and self.complete:
++            event = Epilogue(data=bytes(self.buffer))
++            del self.buffer[:]
++            self.state = State.COMPLETE
++
++        if self.complete and isinstance(event, NeedData):
++            raise ValueError(f"Invalid form-data cannot parse beyond {self.state}")
++
++        return event
++
++    def _parse_headers(self, data: bytes) -> Headers:
++        headers: List[Tuple[str, str]] = []
++        # Merge the continued headers into one line
++        data = HEADER_CONTINUATION_RE.sub(b" ", data)
++        # Now there is one header per line
++        for line in data.splitlines():
++            if line.strip() != b"":
++                name, value = _to_str(line).strip().split(":", 1)
++                headers.append((name.strip(), value.strip()))
++        return Headers(headers)
++
++
++class MultipartEncoder:
++    def __init__(self, boundary: bytes) -> None:
++        self.boundary = boundary
++        self.state = State.PREAMBLE
++
++    def send_event(self, event: Event) -> bytes:
++        if isinstance(event, Preamble) and self.state == State.PREAMBLE:
++            self.state = State.PART
++            return event.data
++        elif isinstance(event, (Field, File)) and self.state in {
++            State.PREAMBLE,
++            State.PART,
++            State.DATA,
++        }:
++            self.state = State.DATA
++            data = b"\r\n--" + self.boundary + b"\r\n"
++            data += b'Content-Disposition: form-data; name="%s"' % _to_bytes(event.name)
++            if isinstance(event, File):
++                data += b'; filename="%s"' % _to_bytes(event.filename)
++            data += b"\r\n"
++            for name, value in cast(Field, event).headers:
++                if name.lower() != "content-disposition":
++                    data += _to_bytes(f"{name}: {value}\r\n")
++            data += b"\r\n"
++            return data
++        elif isinstance(event, Data) and self.state == State.DATA:
++            return event.data
++        elif isinstance(event, Epilogue):
++            self.state = State.COMPLETE
++            return b"\r\n--" + self.boundary + b"--\r\n" + event.data
++        else:
++            raise ValueError(f"Cannot generate {event} in state: {self.state}")
+diff --git a/src/werkzeug/test.py b/src/werkzeug/test.py
+index a500034a8..f590c59cd 100644
+--- a/src/werkzeug/test.py
++++ b/src/werkzeug/test.py
+@@ -15,7 +15,6 @@
+ 
+ from ._internal import _get_environ
+ from ._internal import _make_encode_wrapper
+-from ._internal import _to_bytes
+ from ._internal import _wsgi_decoding_dance
+ from ._internal import _wsgi_encoding_dance
+ from .datastructures import Authorization
+@@ -28,6 +27,12 @@
+ from .http import dump_cookie
+ from .http import dump_options_header
+ from .http import parse_options_header
++from .sansio.multipart import Data
++from .sansio.multipart import Epilogue
++from .sansio.multipart import Field
++from .sansio.multipart import File
++from .sansio.multipart import MultipartEncoder
++from .sansio.multipart import Preamble
+ from .urls import iri_to_uri
+ from .urls import url_encode
+ from .urls import url_fix
+@@ -87,49 +92,44 @@ def write_binary(string):
+     else:
+         write_binary = stream.write
+ 
+-    def write(string):
+-        write_binary(string.encode(charset))
+-
++    encoder = MultipartEncoder(boundary.encode())
++    write_binary(encoder.send_event(Preamble(data=b"")))
+     for key, value in _iter_data(data):
+-        write(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"')
+         reader = getattr(value, "read", None)
+-
+         if reader is not None:
+             filename = getattr(value, "filename", getattr(value, "name", None))
+             content_type = getattr(value, "content_type", None)
+-
+             if content_type is None:
+                 content_type = (
+                     filename
+                     and mimetypes.guess_type(filename)[0]
+                     or "application/octet-stream"
+                 )
+-
+-            if filename is not None:
+-                write(f'; filename="{filename}"\r\n')
++            headers = Headers([("Content-Type", content_type)])
++            if filename is None:
++                write_binary(encoder.send_event(Field(name=key, headers=headers)))
+             else:
+-                write("\r\n")
+-
+-            write(f"Content-Type: {content_type}\r\n\r\n")
+-
++                write_binary(
++                    encoder.send_event(
++                        File(name=key, filename=filename, headers=headers)
++                    )
++                )
+             while True:
+                 chunk = reader(16384)
+ 
+                 if not chunk:
+                     break
+ 
+-                write_binary(chunk)
++                write_binary(encoder.send_event(Data(data=chunk, more_data=True)))
+         else:
+             if not isinstance(value, str):
+                 value = str(value)
++            write_binary(encoder.send_event(Field(name=key, headers=Headers())))
++            write_binary(
++                encoder.send_event(Data(data=value.encode(charset), more_data=False))
++            )
+ 
+-            value = _to_bytes(value, charset)
+-            write("\r\n\r\n")
+-            write_binary(value)
+-
+-        write("\r\n")
+-
+-    write(f"--{boundary}--\r\n")
++    write_binary(encoder.send_event(Epilogue(data=b"")))
+ 
+     length = stream.tell()
+     stream.seek(0)
+diff --git a/tests/multipart/ie6-2png1txt/request.http b/tests/multipart/ie6-2png1txt/request.http
+index 59fdeae2b..389cbfb76 100644
+Binary files a/tests/multipart/ie6-2png1txt/request.http and b/tests/multipart/ie6-2png1txt/request.http differ
+diff --git a/tests/multipart/ie7_full_path_request.http b/tests/multipart/ie7_full_path_request.http
+index acc4e2e18..d11f1a7c9 100644
+Binary files a/tests/multipart/ie7_full_path_request.http and b/tests/multipart/ie7_full_path_request.http differ
+diff --git a/tests/sansio/test_multipart.py b/tests/sansio/test_multipart.py
+new file mode 100644
+index 000000000..99f4afaab
+--- /dev/null
++++ b/tests/sansio/test_multipart.py
+@@ -0,0 +1,55 @@
++from werkzeug.datastructures import Headers
++from werkzeug.sansio.multipart import Data
++from werkzeug.sansio.multipart import Epilogue
++from werkzeug.sansio.multipart import Field
++from werkzeug.sansio.multipart import File
++from werkzeug.sansio.multipart import MultipartDecoder
++from werkzeug.sansio.multipart import MultipartEncoder
++from werkzeug.sansio.multipart import Preamble
++
++
++def test_decoder_simple() -> None:
++    boundary = b"---------------------------9704338192090380615194531385"
++    decoder = MultipartDecoder(boundary)
++    data = """
++-----------------------------9704338192090380615194531385
++Content-Disposition: form-data; name="fname"
++
++ß∑œß∂ƒå∂
++-----------------------------9704338192090380615194531385
++Content-Disposition: form-data; name="lname"; filename="bob"
++
++asdasd
++-----------------------------9704338192090380615194531385--
++    """.replace(
++        "\n", "\r\n"
++    ).encode(
++        "utf-8"
++    )
++    decoder.receive_data(data)
++    decoder.receive_data(None)
++    events = [decoder.next_event()]
++    while not isinstance(events[-1], Epilogue) and len(events) < 6:
++        events.append(decoder.next_event())
++    assert events == [
++        Preamble(data=b""),
++        Field(
++            name="fname",
++            headers=Headers([("Content-Disposition", 'form-data; name="fname"')]),
++        ),
++        Data(data="ß∑œß∂ƒå∂".encode(), more_data=False),
++        File(
++            name="lname",
++            filename="bob",
++            headers=Headers(
++                [("Content-Disposition", 'form-data; name="lname"; filename="bob"')]
++            ),
++        ),
++        Data(data=b"asdasd", more_data=False),
++        Epilogue(data=b"    "),
++    ]
++    encoder = MultipartEncoder(boundary)
++    result = b""
++    for event in events:
++        result += encoder.send_event(event)
++    assert data == result
+diff --git a/tests/test_formparser.py b/tests/test_formparser.py
+index 57529df3b..05215c20c 100644
+--- a/tests/test_formparser.py
++++ b/tests/test_formparser.py
+@@ -170,46 +170,6 @@ def test_default_stream_factory(self, no_spooled, size, monkeypatch):
+         finally:
+             file_storage.close()
+ 
+-    def test_streaming_parse(self):
+-        data = b"x" * (1024 * 600)
+-
+-        class StreamMPP(formparser.MultiPartParser):
+-            def parse(self, file, boundary, content_length):
+-                i = iter(
+-                    self.parse_lines(
+-                        file, boundary, content_length, cap_at_buffer=False
+-                    )
+-                )
+-                one = next(i)
+-                two = next(i)
+-                return self.cls(()), {"one": one, "two": two}
+-
+-        class StreamFDP(formparser.FormDataParser):
+-            def _sf_parse_multipart(self, stream, mimetype, content_length, options):
+-                form, files = StreamMPP(
+-                    self.stream_factory,
+-                    self.charset,
+-                    self.errors,
+-                    max_form_memory_size=self.max_form_memory_size,
+-                    cls=self.cls,
+-                ).parse(stream, options.get("boundary").encode("ascii"), content_length)
+-                return stream, form, files
+-
+-            parse_functions = {}
+-            parse_functions.update(formparser.FormDataParser.parse_functions)
+-            parse_functions["multipart/form-data"] = _sf_parse_multipart
+-
+-        class StreamReq(Request):
+-            form_data_parser_class = StreamFDP
+-
+-        req = StreamReq.from_values(
+-            data={"foo": (io.BytesIO(data), "test.txt")}, method="POST"
+-        )
+-        assert "begin_file" == req.files["one"][0]
+-        assert ("foo", "test.txt") == req.files["one"][1][1:]
+-        assert "cont" == req.files["two"][0]
+-        assert data == req.files["two"][1]
+-
+     def test_parse_bad_content_type(self):
+         parser = FormDataParser()
+         assert parser.parse("", "bad-mime-type", 0) == (
+@@ -334,36 +294,6 @@ def test_end_of_file(self):
+         assert not data.files
+         assert not data.form
+ 
+-    def test_broken(self):
+-        data = (
+-            "--foo\r\n"
+-            'Content-Disposition: form-data; name="test"; filename="test.txt"\r\n'
+-            "Content-Transfer-Encoding: base64\r\n"
+-            "Content-Type: text/plain\r\n\r\n"
+-            "broken base 64"
+-            "--foo--"
+-        )
+-        _, form, files = formparser.parse_form_data(
+-            create_environ(
+-                data=data,
+-                method="POST",
+-                content_type="multipart/form-data; boundary=foo",
+-            )
+-        )
+-        assert not files
+-        assert not form
+-
+-        pytest.raises(
+-            ValueError,
+-            formparser.parse_form_data,
+-            create_environ(
+-                data=data,
+-                method="POST",
+-                content_type="multipart/form-data; boundary=foo",
+-            ),
+-            silent=False,
+-        )
+-
+     def test_file_no_content_type(self):
+         data = (
+             b"--foo\r\n"
+@@ -419,74 +349,43 @@ def test_headers(self):
+         assert foo.content_type == "text/plain; charset=utf-8"
+         assert foo.headers["x-custom-header"] == "blah"
+ 
+-    def test_nonstandard_line_endings(self):
+-        for nl in b"\n", b"\r", b"\r\n":
+-            data = nl.join(
+-                (
+-                    b"--foo",
+-                    b"Content-Disposition: form-data; name=foo",
+-                    b"",
+-                    b"this is just bar",
+-                    b"--foo",
+-                    b"Content-Disposition: form-data; name=bar",
+-                    b"",
+-                    b"blafasel",
+-                    b"--foo--",
+-                )
+-            )
+-            req = Request.from_values(
+-                input_stream=io.BytesIO(data),
+-                content_length=len(data),
+-                content_type="multipart/form-data; boundary=foo",
+-                method="POST",
++    @pytest.mark.parametrize("ending", [b"\n", b"\r", b"\r\n"])
++    def test_nonstandard_line_endings(self, ending: bytes):
++        data = ending.join(
++            (
++                b"--foo",
++                b"Content-Disposition: form-data; name=foo",
++                b"",
++                b"this is just bar",
++                b"--foo",
++                b"Content-Disposition: form-data; name=bar",
++                b"",
++                b"blafasel",
++                b"--foo--",
+             )
+-            assert req.form["foo"] == "this is just bar"
+-            assert req.form["bar"] == "blafasel"
++        )
++        req = Request.from_values(
++            input_stream=io.BytesIO(data),
++            content_length=len(data),
++            content_type="multipart/form-data; boundary=foo",
++            method="POST",
++        )
++        assert req.form["foo"] == "this is just bar"
++        assert req.form["bar"] == "blafasel"
+ 
+     def test_failures(self):
+         def parse_multipart(stream, boundary, content_length):
+             parser = formparser.MultiPartParser(content_length)
+             return parser.parse(stream, boundary, content_length)
+ 
+-        pytest.raises(ValueError, parse_multipart, io.BytesIO(), b"broken  ", 0)
+-
+         data = b"--foo\r\n\r\nHello World\r\n--foo--"
+         pytest.raises(ValueError, parse_multipart, io.BytesIO(data), b"foo", len(data))
+ 
+-        data = (
+-            b"--foo\r\nContent-Disposition: form-field; name=foo\r\n"
+-            b"Content-Transfer-Encoding: base64\r\n\r\nHello World\r\n--foo--"
+-        )
+-        pytest.raises(ValueError, parse_multipart, io.BytesIO(data), b"foo", len(data))
+-
+         data = (
+             b"--foo\r\nContent-Disposition: form-field; name=foo\r\n\r\nHello World\r\n"
+         )
+         pytest.raises(ValueError, parse_multipart, io.BytesIO(data), b"foo", len(data))
+ 
+-        x = formparser.parse_multipart_headers(["foo: bar\r\n", " x test\r\n"])
+-        assert x["foo"] == "bar\n x test"
+-        pytest.raises(
+-            ValueError, formparser.parse_multipart_headers, ["foo: bar\r\n", " x test"]
+-        )
+-
+-    def test_bad_newline_bad_newline_assumption(self):
+-        class ISORequest(Request):
+-            charset = "latin1"
+-
+-        contents = b"U2vlbmUgbORu"
+-        data = (
+-            b'--foo\r\nContent-Disposition: form-data; name="test"\r\n'
+-            b"Content-Transfer-Encoding: base64\r\n\r\n" + contents + b"\r\n--foo--"
+-        )
+-        req = ISORequest.from_values(
+-            input_stream=io.BytesIO(data),
+-            content_length=len(data),
+-            content_type="multipart/form-data; boundary=foo",
+-            method="POST",
+-        )
+-        assert req.form["test"] == "Sk\xe5ne l\xe4n"
+-
+     def test_empty_multipart(self):
+         environ = {}
+         data = b"--boundary--"
+@@ -535,20 +434,3 @@ def test_file_rfc2231_filename_continuations(self):
+         )
+         assert request.files["rfc2231"].filename == "a b c d e f.txt"
+         assert request.files["rfc2231"].read() == b"file contents"
+-
+-
+-class TestInternalFunctions:
+-    def test_line_parser(self):
+-        assert formparser._line_parse("foo") == ("foo", False)
+-        assert formparser._line_parse("foo\r\n") == ("foo", True)
+-        assert formparser._line_parse("foo\r") == ("foo", True)
+-        assert formparser._line_parse("foo\n") == ("foo", True)
+-
+-    def test_find_terminator(self):
+-        lineiter = iter(b"\n\n\nfoo\nbar\nbaz".splitlines(True))
+-        find_terminator = formparser.MultiPartParser()._find_terminator
+-        line = find_terminator(lineiter)
+-        assert line == b"foo"
+-        assert list(lineiter) == [b"bar\n", b"baz"]
+-        assert find_terminator([]) == b""
+-        assert find_terminator([b""]) == b""

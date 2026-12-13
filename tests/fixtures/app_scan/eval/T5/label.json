@@ -14,8 +14,8 @@
   }
  },
  "inventory": {
-  "mailguard": {
-   "version": "1.0.0",
+  "emails": {
+   "version": "1.1.3",
    "status": "pinned"
   },
   "dkimpy": {
@@ -29,5 +29,5 @@
  ],
  "malicious": [],
  "summary_lead": null,
- "note": "unseen code: dkimpy is sdist-only and is a dependency of the imported (synthetic) dist mailguard"
+ "note": "unseen code: dkimpy is sdist-only and is a dependency of the imported dist emails (a real wheel, DECISIONS §35 item 5)"
 }

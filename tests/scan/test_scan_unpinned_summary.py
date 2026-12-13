@@ -1,21 +1,10 @@
-import functools
 import json
-import os
 from pathlib import Path
-
-import pytest
 
 from reachability.scan.advisories import build_report, load_snapshot
 from reachability.scan.inventory import build_inventory
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures" / "app_scan"
-REFERENCE = Path(os.environ.get("OSV_REFERENCE_SNAPSHOT", "~/osv-snapshots/osv-pypi-2026-11-12.zip")).expanduser()
-REFERENCE_SHA = "c7ea4e15b83912960fc5cbd42c6003dd630e422ec4dfbfc4ed19445573e1b08c"
-
-
-@functools.cache
-def reference_snapshot():
-    return load_snapshot(REFERENCE, REFERENCE_SHA)
 
 
 def aff(name, versions=("1.0",)):
@@ -140,28 +129,38 @@ def test_t9_lead_against_mini_snapshot(snapshot_factory):
     assert r.findings == ()
 
 
-@pytest.mark.skipif(not REFERENCE.is_file(), reason="reference snapshot not present")
-def test_t9_lead_equals_label_on_reference_snapshot():
-    r = build_report(build_inventory(FIX / "lockfiles" / "T9"), reference_snapshot())
+def committed_snapshot(snapshot_factory, *paths):
+    members = {p.name: p.read_bytes() for p in paths}  # a few records are in two fixture directories
+    path, sha = snapshot_factory(list(members.items()))
+    return load_snapshot(path, sha)
+
+
+def t10_records():
+    return sorted((FIX / "eval" / "T10" / "advisories").glob("*.json"))
+
+
+def test_t9_lead_equals_label_with_t10_records_present(snapshot_factory):
+    # T9's one unpinned dist is accelerate: the jinja2 and werkzeug groups must not add to its count.
+    snap = committed_snapshot(snapshot_factory, *sorted((FIX / "advisories").glob("*.json")), *t10_records())
+    r = build_report(build_inventory(FIX / "lockfiles" / "T9"), snap)
     assert r.lead == label("T9")["summary_lead"]
 
 
-@pytest.mark.skipif(not REFERENCE.is_file(), reason="reference snapshot not present")
-def test_t10_lead_equals_label_on_reference_snapshot():
-    r = build_report(build_inventory(FIX / "lockfiles" / "T10"), reference_snapshot())
+def test_t10_lead_equals_label_on_committed_records(snapshot_factory):
+    r = build_report(build_inventory(FIX / "lockfiles" / "T10"), committed_snapshot(snapshot_factory, *t10_records()))
+    assert r.unpinned.per_dist == {"jinja2": 10, "werkzeug": 15}
     assert r.lead == label("T10")["summary_lead"]
 
 
-@pytest.mark.skipif(not REFERENCE.is_file(), reason="reference snapshot not present")
-def test_t10_summary_unpinned_packages_is_2_and_no_findings_for_unpinned():
-    r = build_report(build_inventory(FIX / "lockfiles" / "T10"), reference_snapshot())
+def test_t10_summary_unpinned_packages_is_2_and_no_findings_for_unpinned(snapshot_factory):
+    r = build_report(build_inventory(FIX / "lockfiles" / "T10"), committed_snapshot(snapshot_factory, *t10_records()))
     assert r.unpinned.packages == 2
     assert {f.dist for f in r.findings}.isdisjoint({"jinja2", "werkzeug"})
     assert r.malicious == ()
 
 
-@pytest.mark.skipif(not REFERENCE.is_file(), reason="reference snapshot not present")
-def test_m1_label_on_reference_snapshot():
-    r = build_report(build_inventory(FIX / "lockfiles" / "M1"), reference_snapshot())
+def test_m1_label_on_committed_record(snapshot_factory):
+    snap = committed_snapshot(snapshot_factory, FIX / "advisories" / "MAL-2023-10.json", *t10_records())
+    r = build_report(build_inventory(FIX / "lockfiles" / "M1"), snap)
     assert [m.id for m in r.malicious] == label("M1")["malicious"]
     assert r.findings == () and r.lead is None

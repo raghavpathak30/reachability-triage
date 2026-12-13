@@ -1,0 +1,10 @@
+from signxml import XMLVerifier
+
+
+def main():
+    with open("signed.xml", "rb") as f:
+        return XMLVerifier().verify(f.read(), require_x509=False, hmac_key="secret").signed_xml
+
+
+if __name__ == "__main__":
+    main()

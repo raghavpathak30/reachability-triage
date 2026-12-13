@@ -1,0 +1,9 @@
+from django.utils.html import urlize
+
+
+def main():
+    return urlize("see (https://example.com/a) for details", nofollow=True)
+
+
+if __name__ == "__main__":
+    main()

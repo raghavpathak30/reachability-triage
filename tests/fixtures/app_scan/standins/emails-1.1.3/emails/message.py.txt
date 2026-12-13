@@ -1,0 +1,154 @@
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import datetime
+from email.utils import getaddresses
+from typing import Any, IO
+
+from .utils import (formataddr,
+                    SafeMIMEText, SafeMIMEMultipart, sanitize_address,
+                    parse_name_and_email, load_email_charsets,
+                    encode_header as encode_header_,
+                    renderable, format_date_header, parse_name_and_email_list,
+                    cached_property, MessageID)
+from .exc import BadHeaderError
+from .backend import ObjectFactory, SMTPBackend
+from .store import MemoryFileStore, BaseFile
+from .signers import DKIMSigner
+
+
+load_email_charsets()  # sic!
+
+RFC5321_LINESEP = '\r\n'
+
+
+# Type alias for email addresses accepted by the public API
+_Address = str | tuple[str | None, str] | None
+_AddressList = str | tuple[str | None, str] | list[str | tuple[str | None, str]] | None
+
+
+class BaseMessage:
+
+
+    attachment_cls = BaseFile
+    filestore_cls = MemoryFileStore
+    policy = None
+
+    def __init__(self,
+                 charset: str | None = None,
+                 message_id: str | MessageID | bool | None = None,
+                 date: str | datetime | float | bool | Callable[..., str | datetime | float] | None = None,
+                 subject: str | None = None,
+                 mail_from: _Address = None,
+                 mail_to: _AddressList = None,
+                 headers: dict[str, str] | None = None,
+                 html: str | IO[str] | None = None,
+                 text: str | IO[str] | None = None,
+                 attachments: list[dict[str, Any] | BaseFile] | None = None,
+                 cc: _AddressList = None,
+                 bcc: _AddressList = None,
+                 headers_encoding: str | None = None,
+                 reply_to: _AddressList = None) -> None:
+
+        self._attachments: MemoryFileStore | None = None
+        self.charset: str = charset or 'utf-8'
+        self.headers_encoding: str = headers_encoding or 'ascii'
+        self._message_id = message_id
+        self.set_subject(subject)
+        self.set_date(date)
+        self.set_mail_from(mail_from)
+        self.set_mail_to(mail_to)
+        self.set_cc(cc)
+        self.set_bcc(bcc)
+        self.set_reply_to(reply_to)
+        self.set_headers(headers)
+        self.set_html(html=html)
+        self.set_text(text=text)
+        self.render_data: dict[str, Any] = {}
+
+        if attachments:
+            for a in attachments:
+                self.attachments.add(a)
+
+
+
+    mail_from = property(get_mail_from, set_mail_from)
+
+
+
+    mail_to = property(get_mail_to, set_mail_to)
+
+
+
+    cc = property(get_cc, set_cc)
+
+
+
+    bcc = property(get_bcc, set_bcc)
+
+
+
+    reply_to = property(get_reply_to, set_reply_to)
+
+
+
+
+
+    html = property(get_html, set_html)
+
+
+
+    text = property(get_text, set_text)
+
+
+
+
+
+    subject = property(get_subject, set_subject)
+
+
+
+
+    date = property(get_date, set_date)
+    message_date = date
+
+
+
+
+
+
+
+
+
+
+
+
+class MessageSignMixin:
+
+    signer_cls = DKIMSigner
+    _signer: DKIMSigner | None = None
+
+    def sign(self, **kwargs: Any) -> Message:
+        self._signer = self.signer_cls(**kwargs)
+        return self
+
+    dkim = sign
+
+    def sign_message(self, msg: SafeMIMEMultipart) -> SafeMIMEMultipart:
+        return self._signer.sign_message(msg)
+
+    def sign_string(self, message_string: str) -> str:
+        return self._signer.sign_message_string(message_string)
+
+    def sign_bytes(self, message_bytes: bytes) -> bytes:
+        return self._signer.sign_message_bytes(message_bytes)
+
+
+class Message(MessageSendMixin, MessageTransformerMixin, MessageSignMixin, MessageBuildMixin, BaseMessage):
+    pass
+
+
+def html(**kwargs: Any) -> Message:
+    return Message(**kwargs)
+
+
