@@ -1,4 +1,7 @@
+import json
 from typing import Any
+
+from packaging.utils import canonicalize_name
 
 
 def group_of(f: dict[str, Any]) -> int:
@@ -19,8 +22,25 @@ def group_of(f: dict[str, Any]) -> int:
     return 7
 
 
+def _has_unseen_importers(f: dict[str, Any]) -> bool:
+    evidence = f.get("evidence")
+    return isinstance(evidence, dict) and bool(evidence.get("possible_unseen_importers"))
+
+
+def _key(f: dict[str, Any]) -> tuple:
+    group = group_of(f)
+    return (
+        group,
+        0 if group == 6 and _has_unseen_importers(f) else 1,
+        canonicalize_name(str(f.get("dist") or "")),
+        str(f.get("advisory_id") or ""),
+        str(f.get("version") or ""),
+        json.dumps(f, sort_keys=True, default=str),
+    )
+
+
 def ranked(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return sorted(findings, key=lambda f: (group_of(f), f.get("dist") or "", f.get("advisory_id") or ""))
+    return sorted(findings, key=_key)
 
 
 GROUP_NAMES = {
