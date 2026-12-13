@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "reachability-triage"
+version = "0.7.0.dev0"
+requires-python = ">=3.11"
+dependencies = ["packaging>=26.3,<27"]
+
+[project.scripts]
+reachability = "reachability.cli:main"
+
+[tool.hatch.build.targets.wheel]
+sources = ["src"]
+include = [
+  "src/reachability/__init__.py",
+  "src/reachability/cli.py",
+  "src/reachability/osvdb.py",
+  "src/reachability/cachedir.py",
+  "src/reachability/cachelock.py",
+  "src/reachability/cacheclear.py",
+  "src/reachability/snapshot_select.py",
+  "src/reachability/scan",
+  "src/reachability/index",
+  "src/reachability/triage/__init__.py",
+  "src/reachability/triage/sandbox.py",
+  "src/reachability/triage/index_adapter.py",
+]

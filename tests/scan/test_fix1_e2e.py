@@ -120,7 +120,7 @@ def test_wheel_dir_with_uv_lock_row_uses_lock_url_basename_and_lock_hash(tmp_pat
     s, _ = _uv_app(tmp_path)
     args = ["scan", str(s["app"]), "--snapshot", str(s["snapshot"]), "--snapshot-sha256", s["sha256"],
             "--wheel-dir", str(s["wheels"]), "--format", "json"]
-    assert cli.main(args) == 0
+    assert cli.main(args) == 1
     d = json.loads(capsys.readouterr().out)
     assert d["findings"][0]["verdict"] == "reachable"
 

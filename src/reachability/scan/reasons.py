@@ -131,6 +131,9 @@ PATH_PROVEN_TEMPLATES: dict[str, str] = {
     ),
 }
 
+# Used only for a wheel missing from the cache under --offline; the NO_CANDIDATE sentence would be false there.
+OFFLINE_MISS_MESSAGE = "The wheel needed to check this advisory was not in the cache, and the scan ran with --offline."
+
 INCOMPLETE_CLOSURE_SENTENCE = (
     " Some packages or files could not be analysed (see gaps), so an import may have been missed."
 )

@@ -27,6 +27,7 @@ MAX_JSON_BYTES = 10 * 1024 * 1024
 MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024
 DOWNLOAD_SECONDS = 120.0
 EXTRACT_RULES_VERSION = 2
+OFFLINE_REASON = "not fetched: --offline"
 _SHA_OK = re.compile(r"[0-9a-f]{64}")
 _NAME_OK = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
@@ -150,6 +151,16 @@ class PyPIFetcher:
             self._read(resp, f.write, max_bytes, deadline_seconds)
 
 
+class OfflineFetcher:
+    """Stands in for a fetcher under --offline: any call is a bug and is refused."""
+
+    def get_json(self, url: str) -> dict:
+        raise FetchRefused("offline: no network request is made")
+
+    def download(self, url: str, dest: Path, *, max_bytes: int, deadline_seconds: float) -> None:
+        raise FetchRefused("offline: no network request is made")
+
+
 class LocalDirFetcher:
     """Serves wheels from a directory as a PyPI-shaped source (offline use and tests).
 
@@ -212,10 +223,18 @@ def _candidates(meta: dict) -> list[Candidate]:
     return out
 
 
+class _StoreLookup:
+    """Offline marker: no lock wheel decides the file, so the cache is searched by name and version."""
+
+
+_STORE_LOOKUP = _StoreLookup()
+
+
 def _select(
-    dist: str, version: str, fetcher: Fetcher, lock: LockEntry | None, req_hashes: tuple[str, ...]
-) -> Candidate | str:
-    """Return the chosen candidate, or a no_wheel reason string."""
+    dist: str, version: str, fetcher: Fetcher, lock: LockEntry | None, req_hashes: tuple[str, ...],
+    offline: bool = False,
+) -> Candidate | str | _StoreLookup:
+    """Return the chosen candidate, a no_wheel reason string, or (offline) the store-lookup marker."""
     if lock is not None and lock.source_kind:
         return f"package source is {lock.source_kind}, not the PyPI registry"
     if lock is not None and lock.registry and lock.registry.rstrip("/") != PYPI_REGISTRY:
@@ -227,6 +246,8 @@ def _select(
         return chosen
     if lock is not None and lock.has_sdist:
         return "lockfile lists only an sdist"
+    if offline:
+        return _STORE_LOOKUP
     meta = fetcher.get_json(json_url(dist, version))
     cands = _candidates(meta)
     if req_hashes:
@@ -247,14 +268,17 @@ def _fetch_dist(
     lock: LockEntry | None = None,
     req_hashes: tuple[str, ...] = (),
     download_seconds: float = DOWNLOAD_SECONDS,
+    offline: bool = False,
 ) -> tuple[FetchedDist, list[Gap]]:
     name = canonicalize_name(dist)
     try:
         json_url(dist, version)  # validates the name and version used in cache paths
-        chosen = _select(dist, version, fetcher, lock, req_hashes)
+        chosen = _select(dist, version, fetcher, lock, req_hashes, offline)
     except FetchRefused as exc:
         fd, gap = _no_wheel(dist, version, str(exc))
         return fd, [gap]
+    if isinstance(chosen, _StoreLookup):
+        return _offline_lookup(dist, version, name, store, req_hashes)
     if isinstance(chosen, str):
         fd, gap = _no_wheel(dist, version, chosen)
         return fd, [gap]
@@ -277,6 +301,8 @@ def _fetch_dist(
             FetchedDist(dist, version, "fetched", chosen.filename, expected, entry / "tree"),
             _entry_gaps(dist, cached[0], cached[1]),
         )
+    if offline:
+        return _not_fetched_offline(dist, version)
     store.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=store) as tmp:
         wheel = Path(tmp) / "w.whl"
@@ -298,13 +324,67 @@ def _fetch_dist(
             return fd, [gap]
         (staging / "gaps.json").write_text(json.dumps({"unparsed": unparsed, "metadata_skipped": skipped}))
         (staging / "COMPLETE").write_text("ok\n")  # written last
+        # The cache is shared between runs: an entry that passes the vet is never replaced.
         if entry.exists():
+            current = _vet_entry(entry)
+            if current is not None:
+                return _kept(dist, version, chosen.filename, expected, entry, current)
+            (entry / "COMPLETE").unlink(missing_ok=True)
             shutil.rmtree(entry)
-        staging.rename(entry)
+        try:
+            staging.rename(entry)
+        except OSError:
+            current = _vet_entry(entry)
+            if current is None:
+                raise
+            return _kept(dist, version, chosen.filename, expected, entry, current)
     return (
         FetchedDist(dist, version, "fetched", chosen.filename, expected, entry / "tree"),
         _entry_gaps(dist, unparsed, skipped),
     )
+
+
+def _kept(dist, version, filename, expected, entry, recorded):
+    return (
+        FetchedDist(dist, version, "fetched", filename, expected, entry / "tree"),
+        _entry_gaps(dist, recorded[0], recorded[1]),
+    )
+
+
+def _not_fetched_offline(dist: str, version: str, why: str = OFFLINE_REASON) -> tuple[FetchedDist, list[Gap]]:
+    return (
+        FetchedDist(dist, version, "not_fetched_offline", reason=OFFLINE_REASON),
+        [Gap("not_fetched_offline", dist, f"{dist}=={version}: {why}")],
+    )
+
+
+def _offline_lookup(
+    dist: str, version: str, name: str, store: Path, req_hashes: tuple[str, ...]
+) -> tuple[FetchedDist, list[Gap]]:
+    """Find the cached entry for name and version; exactly one vetted entry is a hit, anything else a miss."""
+    pattern = re.compile(re.escape(f"{name}-{version}-") + r"([0-9a-f]{64})" + re.escape(f"-r{EXTRACT_RULES_VERSION}"))
+    allowed = {h.split(":", 1)[-1].lower() for h in req_hashes}
+    hits: list[tuple[str, Path, list]] = []
+    try:
+        names = sorted(os.listdir(store))
+    except OSError:
+        names = []
+    for entry_name in names:
+        m = pattern.fullmatch(entry_name)
+        if m is None or (allowed and m.group(1) not in allowed):
+            continue
+        entry = store / entry_name
+        if entry.is_symlink():
+            continue
+        recorded = _vet_entry(entry)
+        if recorded is not None:
+            hits.append((m.group(1), entry, recorded))
+    if not hits:
+        return _not_fetched_offline(dist, version)
+    if len(hits) > 1:
+        return _not_fetched_offline(dist, version, "several cached entries match; not guessing")
+    sha, entry, recorded = hits[0]
+    return _kept(dist, version, None, sha, entry, recorded)
 
 
 def _entry_gaps(dist: str, unparsed, skipped) -> list[Gap]:
@@ -352,6 +432,7 @@ def fetch_dist(
     lock: LockEntry | None = None,
     req_hashes: tuple[str, ...] = (),
     budget: FetchBudget | None = None,
+    offline: bool = False,
 ) -> tuple[FetchedDist, list[Gap]]:
     """Fetch one dist; any failure becomes a Gap on this dist and never propagates."""
     download_seconds = DOWNLOAD_SECONDS
@@ -368,7 +449,8 @@ def fetch_dist(
         started = budget.clock()
     try:
         return _fetch_dist(
-            dist, version, fetcher, store, lock=lock, req_hashes=req_hashes, download_seconds=download_seconds
+            dist, version, fetcher, store, lock=lock, req_hashes=req_hashes, download_seconds=download_seconds,
+            offline=offline,
         )
     except Exception as exc:
         name = type(exc).__name__
@@ -389,14 +471,17 @@ def fetch_dists(
     locks: dict[tuple[str, str], LockEntry] | None = None,
     req_hashes: dict[tuple[str, str], tuple[str, ...]] | None = None,
     budget: FetchBudget | None = None,
+    offline: bool = False,
 ) -> FetchResult:
-    store.mkdir(parents=True, exist_ok=True)
+    if not offline:
+        store.mkdir(parents=True, exist_ok=True)
     result = FetchResult()
     for dist, version in pairs:
         key = (canonicalize_name(dist), version)
         fd, gaps = fetch_dist(
             dist, version, fetcher, store,
             lock=(locks or {}).get(key), req_hashes=(req_hashes or {}).get(key, ()), budget=budget,
+            offline=offline,
         )
         result.dists[(dist, version)] = fd
         result.gaps.extend(gaps)

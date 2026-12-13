@@ -16,7 +16,6 @@ from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
 
-from packaging._parser import Variable
 from packaging.markers import Marker, UndefinedComparison, UndefinedEnvironmentName
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
@@ -120,26 +119,18 @@ class Inventory:
     dependency_graph: dict[str, tuple[str, ...]] | None = None
 
 
+_QUOTED = re.compile(r"\"[^\"]*\"|'[^']*'")
+_IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_MARKER_WORDS = frozenset({"and", "or", "in", "not"})
+
+
 def _marker_variables(marker: Marker) -> set[str]:
-    """Collect every variable name in the parsed marker tree (packaging 26.3 shape)."""
-    found: set[str] = set()
+    """Every variable name in the marker, read from its public string form.
 
-    def walk(node: object) -> None:
-        if isinstance(node, str):
-            if node not in ("and", "or"):
-                raise LockfileParseError(f"unexpected marker token {node!r}")
-        elif isinstance(node, tuple) and len(node) == 3:
-            for part in (node[0], node[2]):
-                if isinstance(part, Variable):
-                    found.add(part.value)
-        elif isinstance(node, list):
-            for child in node:
-                walk(child)
-        else:
-            raise LockfileParseError(f"unexpected marker tree node {type(node).__name__}")
-
-    walk(marker._markers)
-    return found
+    The serializer quotes values so that a literal never reads as a name; drop the literals first.
+    """
+    text = _QUOTED.sub(" ", str(marker))
+    return {name for name in _IDENT.findall(text) if name not in _MARKER_WORDS}
 
 
 MARKER_TOO_DEEP = "marker is nested too deeply"

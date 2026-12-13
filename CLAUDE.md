@@ -46,20 +46,19 @@ not do is listed in the web UI bullet of NOT BUILT above. The web container
 resolves `api` once at nginx startup, so restart `web` after recreating `api`. The CI
 `web` job has run and passed on GitHub.
 Also not built (app scan): per-dist cached indexes; a closure-first fetch order; a
-dependency graph for requirements.txt or Poetry inputs; S4's product shell (no `pyproject.toml` or console script — the
-CLI runs as `PYTHONPATH=src python -m reachability.cli scan`; no `db update`,
-SARIF, or exit-code policy for findings: exit 0 with output, 2 on error; the
-FastAPI/Postgres/LangGraph/web service is not archived); the advisory-to-symbol
+dependency graph for requirements.txt or Poetry inputs; the rest of S4 (S4b: no PyPI
+release or release workflow, no licence file, no SARIF, README and DEMO.md do not
+describe the CLI contract yet; the FastAPI/Postgres/LangGraph/web service is not
+archived); eviction for the CLI's wheel cache; the advisory-to-symbol
 dataset; `Pipfile.lock`/`pylock.toml` inventory (1.0.1); live OSV queries (the
-scan reads a pinned snapshot zip given with `--snapshot`); any scan API, table
+scan reads a local snapshot zip); any scan API, table
 or UI (`/v1/scans` does not exist).
 These are in DECISIONS.md as intent. Check the code before claiming any
 of them work — in a README, docstring, commit message or comment.
 
 App scan (CLI), units S1, S1.5 and S1.6 (`DECISIONS.md` §26-§31, spec
 `agent_docs/PHASE_APP_SCAN.md`), is built:
-`PYTHONPATH=src python -m reachability.cli scan <app dir> --snapshot <OSV zip>`
-(`src/reachability/cli.py`) reads the app's pinned `requirements.txt`, `uv.lock`
+`reachability scan <app dir>` (`src/reachability/cli.py`; S4a below) reads the app's pinned `requirements.txt`, `uv.lock`
 or `poetry.lock` (`src/reachability/scan/inventory.py`), matches it against the
 snapshot (`src/reachability/scan/advisories.py`), fetches the installed and
 first-fixed wheels from `pypi.org`/`files.pythonhosted.org` with sha256 checks
@@ -92,19 +91,19 @@ imports in `match` cases and `except*` handlers, which L1 does not walk, are add
 by `_extra_imports` (`closure.py:74`). An indexed dist with no module in C(A) and no
 inbound edge from C(A) is level 2 `package_installed_not_imported` /
 `NOT_IMPORTED_BY_APP_CODE`, decided before any fix or query work
-(`is_level2`, `pipeline.py:447`, applied at `pipeline.py:572`; the closure is computed at `pipeline.py:209`); levels 3 and 4 are assigned in `_leveled`
-(`pipeline.py:324`); `closure_complete` counts only the gap kinds in
+(`is_level2`, `pipeline.py:488`, applied at `pipeline.py:617`; the closure is computed at `pipeline.py:245`); levels 3 and 4 are assigned in `_leveled`
+(`pipeline.py:365`); `closure_complete` counts only the gap kinds in
 `CLOSURE_GAP_KINDS` (`models.py:19`). Level-2 evidence reads installed METADATA
-and `entry_points.txt` (`distmeta.py:50`, wheel extraction rules version 2,
+and `entry_points.txt` (`distmeta.py:52`, wheel extraction rules version 2,
 `fetch.py:29`). Messages come from `TEMPLATES` (`reasons.py:95`). The app input is
 capped at 20,000 files, 200 MB of `.py` and depth 32 before any fetch
-(`combined.py:32-41`, `pipeline.py:148`). Gate: miniature-lane rows E2, E4, E4w,
+(`combined.py:32-41`, `pipeline.py:166`). Gate: miniature-lane rows E2, E4, E4w,
 T1-T7, T9 (`tests/scan/test_s2a_rows.py`); the real-wheel lane and the open-webui
 re-run are separate, and the level-2 reading can hide the would-be reason code.
 
 App scan unit S2b (`DECISIONS.md` §34) is built: a finding with no targets whose fix
 changed only `Requires-Dist` gets `DEPENDENCY_PIN_FIX` instead of `NO_CANDIDATE`
-(`pipeline.py:549`, `requires_changed` in `src/reachability/scan/distmeta.py`), and every
+(`pipeline.py:604`, `requires_changed` in `src/reachability/scan/distmeta.py`), and every
 level-2 finding carries `possible_unseen_importers` (`src/reachability/scan/unseen.py`):
 dists the scan could not analyse that C(A) imports and that depend on the advisory's dist
 in the uv.lock graph (`Inventory.dependency_graph`), each with its chain. It is `null` with
@@ -112,6 +111,44 @@ in the uv.lock graph (`Inventory.dependency_graph`), each with its chain. It is 
 matched by import name = dist name only, so `pillow`/`PIL` is missed and an empty list
 does not prove there is no unseen importer. No open-webui finding has
 `DEPENDENCY_PIN_FIX`; only tests exercise it.
+
+App scan unit S4a (`DECISIONS.md` §37) is built: the scanner is an installable CLI.
+`pyproject.toml:6-12` names the distribution `reachability-triage` (0.7.0.dev0, not
+published), its one runtime dependency `packaging`, and the console script
+`reachability` -> `reachability.cli:main`. The wheel ships only the import closure of
+`reachability.cli`; `tests/scan/test_s4a_packaging.py` recomputes it. The module form
+`PYTHONPATH=src python -m reachability.cli` still works. Commands (`build_parser`,
+`src/reachability/cli.py:39`; flags cannot be abbreviated):
+- `reachability db update` (`update_snapshot`, `src/reachability/osvdb.py:96`) downloads the
+  OSV PyPI zip from one host and saves `osv-pypi-YYYY-MM-DD.zip` plus a `.sha256` sidecar in
+  the cache dir. It never runs during `scan`. The sidecar detects local corruption, not a bad
+  upstream.
+- `reachability scan <app dir>` uses the newest cached snapshot when `--snapshot` is omitted;
+  with `--snapshot` it needs `--snapshot-sha256` or a sidecar (`select_snapshot`,
+  `src/reachability/snapshot_select.py:36`). There is no default hash and no fallback to an
+  older snapshot.
+- `reachability cache clear` (`clear_cache`, `src/reachability/cacheclear.py:81`) deletes
+  cached wheels and fix-commit diffs, never snapshots, and refuses while a scan holds the cache
+  lock (`src/reachability/cachelock.py:29,53`) or where `fcntl` is missing.
+`--cache-dir` is one directory for all three; the default is the user cache dir
+(`src/reachability/cachedir.py:7`), and wheels persist there. `--wheel-dir` without
+`--cache-dir` keeps wheels in a scratch dir (`cli.py:157`).
+Exit codes (`_exit_code`, `cli.py:81`): 0 nothing matched, 1 something matched `--fail-on`
+(`reachable` by default, `reachable-or-tests`, `never`) or any `malicious` entry exists
+unless `never`, 2 error. A budget cut or a gap alone never causes 1 or 2.
+Output order is fixed at render time (`group_of` and `ranked`, `src/reachability/scan/rank.py:7,42`,
+applied at `src/reachability/scan/render.py:44`): reachable, only from tests,
+`PATH_TO_UNCONFIRMED_TARGET`, other `module_imported_by_app`, `no_target_symbol`,
+`package_installed_not_imported`. `run_scan`'s own order is unchanged. Text lists the first
+three groups in full and one summary line for each of the others (`render_text`,
+`render.py:79`); `--all` lists every finding; JSON always has all of them.
+Other flags: `--offline` uses only the cache: a missing or ambiguous wheel is a
+`not_fetched_offline` gap (`src/reachability/scan/fetch.py:354,361`) and its finding is
+`NO_CANDIDATE` (`pipeline.py:515,562`); `--max-deps` (default 150, counts first-fixed wheels
+and cache hits); `--timeout` (default 600 s, analysis only, not downloads); `--verbose`
+(stderr only). JSON `stats` records `offline`, `max_deps` and `timeout_seconds`
+(`pipeline.py:318-320`). Results can differ between Python versions, because source is parsed
+with the running interpreter's `ast`.
 
 App scan unit S3 (`DECISIONS.md` §35) is built: the §4 eval corpus (21 rows,
 `tests/fixtures/app_scan/eval/`), `scripts/run_scan_eval.py --lane=miniature|real` applying

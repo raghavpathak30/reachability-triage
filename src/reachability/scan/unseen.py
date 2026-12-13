@@ -13,7 +13,7 @@ from reachability.scan.closure import _NEEDS_EXTRA_PASS, Closure, _extra_imports
 from reachability.scan.combined import CombinedIndex
 from reachability.scan.models import Gap
 
-UNSEEN_GAP_KINDS = frozenset({"budget", "no_wheel", "metadata_skipped"})
+UNSEEN_GAP_KINDS = frozenset({"budget", "no_wheel", "metadata_skipped", "not_fetched_offline"})
 
 
 def _prefixes(dotted: str) -> list[str]:
