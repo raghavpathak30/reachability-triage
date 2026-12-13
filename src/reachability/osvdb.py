@@ -23,7 +23,7 @@ SOCKET_TIMEOUT = 30.0
 CHUNK = 64 * 1024
 
 
-class OsvUpdateError(RuntimeError):
+class OsvUpdateError(ScanError):
     pass
 
 
@@ -119,8 +119,22 @@ def update_snapshot(
         digest = hasher.hexdigest()
         _verify(tmp, digest)
         final = cache_dir / name
-        (cache_dir / (name + ".sha256")).write_text(digest + "\n")
-        os.replace(tmp, final)
+        side_final = cache_dir / (name + ".sha256")
+        side_new = work / (name + ".sha256")
+        side_new.write_text(digest + "\n")
+        side_prev = work / "previous.sha256"
+        had_prev = side_final.exists()
+        if had_prev:
+            shutil.copy2(side_final, side_prev)
+        os.replace(side_new, side_final)
+        try:
+            os.replace(tmp, final)
+        except BaseException:
+            if had_prev:
+                os.replace(side_prev, side_final)
+            else:
+                side_final.unlink(missing_ok=True)
+            raise
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return SnapshotFile(final, date, digest)

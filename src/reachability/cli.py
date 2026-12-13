@@ -54,7 +54,7 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["reachable", "reachable-or-tests", "never"],
         default="reachable",
         help="exit 1 when a finding has this verdict (reachable, or also reachable_only_from_tests); "
-        "any malicious-package entry also gives exit 1 unless never; exit 0 does not cover malicious packages",
+        "any malicious-package entry also gives exit 1 unless never",
     )
     scan.add_argument("--verbose", action="store_true", help="write progress lines to stderr")
     scan.add_argument("--offline", action="store_true", help="make no network request; use only the cache")
@@ -91,12 +91,15 @@ def _error(exc: BaseException, unexpected: bool = False) -> int:
     kind = "unexpected " if unexpected else ""
     try:
         sys.stderr.write(strip_control_line(f"error: {kind}{type(exc).__name__}: {exc}") + "\n")
-    except OSError:
+    except (OSError, ValueError, AttributeError):
         pass
     return 2
 
 
 def _write_stdout(text: str) -> None:
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if reconfigure is not None:
+        reconfigure(errors="backslashreplace")
     try:
         sys.stdout.write(text)
         sys.stdout.flush()
@@ -135,7 +138,7 @@ def _progress(text: str) -> None:
     # A broken or closed stderr must not end a good scan.
     try:
         sys.stderr.write(strip_control_line(text) + "\n")
-    except (OSError, ValueError):
+    except (OSError, ValueError, AttributeError):
         pass
 
 
@@ -180,9 +183,6 @@ def _scan(args: argparse.Namespace) -> int:
             progress=_progress if args.verbose else None,
             diff_fetcher=diff_fetcher,
         )
-    reconfigure = getattr(sys.stdout, "reconfigure", None)
-    if reconfigure is not None:
-        reconfigure(errors="backslashreplace")
     _write_stdout(render_json(result) if args.format == "json" else render_text(result, show_all=args.all))
     return _exit_code(result, args.fail_on)
 

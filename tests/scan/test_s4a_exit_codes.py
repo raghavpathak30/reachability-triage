@@ -23,6 +23,7 @@ def test_unknown_only_exits_0(tmp_path):
     assert cli.main(_args(r)) == 0
 
 
+import os
 import json
 from pathlib import Path
 
@@ -118,3 +119,94 @@ def test_help_states_malicious_rule(capsys):
     assert cli.main(["scan", "--help"]) == 0
     out = " ".join(capsys.readouterr().out.split())
     assert "malicious" in out and "exit 1" in out
+
+
+def _boom_scan(tmp_path, monkeypatch, exc):
+    s = simple_lib_scan(tmp_path)
+
+    def boom(*a, **k):
+        raise exc
+
+    monkeypatch.setattr(cli, "run_scan", boom)
+    return s
+
+
+def test_error_with_closed_stderr_exits_2(tmp_path, monkeypatch):
+    import io
+
+    s = _boom_scan(tmp_path, monkeypatch, ZeroDivisionError("x"))
+    closed = io.StringIO()
+    closed.close()
+    monkeypatch.setattr("sys.stderr", closed)
+    assert cli.main(_a(s)) == 2
+
+
+def test_error_with_no_stderr_exits_2(tmp_path, monkeypatch):
+    s = _boom_scan(tmp_path, monkeypatch, ZeroDivisionError("x"))
+    monkeypatch.setattr("sys.stderr", None)
+    assert cli.main(_a(s)) == 2
+
+
+def test_progress_with_closed_or_no_stderr_is_silent(monkeypatch):
+    import io
+
+    closed = io.StringIO()
+    closed.close()
+    for bad in (closed, None):
+        monkeypatch.setattr("sys.stderr", bad)
+        cli._progress("line")
+
+
+def test_write_stdout_survives_ascii_stdout(monkeypatch):
+    import io
+
+    raw = io.BytesIO()
+    out = io.TextIOWrapper(raw, encoding="ascii")
+    monkeypatch.setattr("sys.stdout", out)
+    cli._write_stdout("café\n")
+    assert raw.getvalue() == b"caf\\xe9\n"
+
+
+def test_db_update_with_non_ascii_path_exits_0_on_ascii_stdout(tmp_path, monkeypatch):
+    import io
+
+    from reachability import osvdb
+
+    path = tmp_path / "café" / "osv-pypi-2026-12-13.zip"
+    monkeypatch.setattr(osvdb, "update_snapshot", lambda d: osvdb.SnapshotFile(path, "2026-12-13", "ab" * 32))
+    out = io.TextIOWrapper(io.BytesIO(), encoding="ascii")
+    monkeypatch.setattr("sys.stdout", out)
+    assert cli.main(["db", "update", "--cache-dir", str(tmp_path)]) == 0
+
+
+def test_cache_clear_non_ascii_path_exits_0_on_ascii_stdout(tmp_path):
+    import subprocess
+    import sys
+
+    cache = tmp_path / "café"
+    cache.mkdir()
+    env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[2] / "src"),
+               PYTHONIOENCODING="ascii", PYTHONUTF8="0", LC_ALL="C")
+    p = subprocess.run([sys.executable, "-m", "reachability.cli", "cache", "clear", "--cache-dir", str(cache)],
+                       env=env, capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+
+
+def test_db_update_failure_is_an_expected_error(tmp_path, monkeypatch, capsys):
+    from reachability import osvdb
+
+    def fail(d):
+        raise osvdb.OsvUpdateError("host evil is not allowed")
+
+    monkeypatch.setattr(osvdb, "update_snapshot", fail)
+    assert cli.main(["db", "update", "--cache-dir", str(tmp_path)]) == 2
+    err = capsys.readouterr().err
+    assert "error: OsvUpdateError: host evil is not allowed" in err
+    assert "unexpected" not in err
+
+
+def test_fail_on_help_does_not_say_exit_0_covers_malicious(capsys):
+    assert cli.main(["scan", "--help"]) == 0
+    out = " ".join(capsys.readouterr().out.split())
+    assert "does not cover malicious" not in out
+    assert "any malicious-package entry also gives exit 1" in out

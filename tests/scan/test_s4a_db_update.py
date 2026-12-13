@@ -4,6 +4,7 @@ import json
 import os
 import zipfile
 from datetime import datetime, timezone
+from pathlib import Path
 
 from reachability.osvdb import OSV_URL, update_snapshot
 
@@ -215,7 +216,69 @@ def test_sidecar_written_before_zip_replace(tmp_path, monkeypatch):
 
     monkeypatch.setattr(osvdb.os, "replace", spy)
     update_snapshot(tmp_path, opener=FakeOpener(FakeResp(make_zip())), now=_now)
-    assert events == [("replace", str(tmp_path / "osv-pypi-2026-12-13.zip"), True)]
+    assert [e[1] for e in events] == [
+        str(tmp_path / "osv-pypi-2026-12-13.zip.sha256"),
+        str(tmp_path / "osv-pypi-2026-12-13.zip"),
+    ]
+    assert events[1][2] is True
+
+
+def _earlier_same_day(tmp_path):
+    update_snapshot(tmp_path, opener=FakeOpener(FakeResp(make_zip(1))), now=_now)
+    return {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+
+
+def _still_verifies(tmp_path):
+    from reachability.scan.advisories import load_snapshot
+    from reachability.snapshot_select import select_snapshot
+
+    path, sha = select_snapshot(tmp_path, None, None)
+    assert load_snapshot(path, sha).records_loaded == 1
+
+
+def test_sidecar_write_failure_keeps_same_day_snapshot(tmp_path, monkeypatch):
+    before = _earlier_same_day(tmp_path)
+    real = Path.write_text
+
+    def flaky(self, *a, **k):
+        if self.name.endswith(".sha256"):
+            raise OSError(28, "No space left on device")
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(Path, "write_text", flaky)
+    with pytest.raises(OSError):
+        update_snapshot(tmp_path, opener=FakeOpener(FakeResp(make_zip(2))), now=_now)
+    monkeypatch.undo()
+    assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == before
+    _still_verifies(tmp_path)
+
+
+def _fail_zip_replace(monkeypatch):
+    real = os.replace
+
+    def flaky(src, dst):
+        if str(dst).endswith(".zip"):
+            raise OSError(5, "I/O error")
+        return real(src, dst)
+
+    monkeypatch.setattr(osvdb.os, "replace", flaky)
+
+
+def test_zip_replace_failure_restores_same_day_snapshot(tmp_path, monkeypatch):
+    before = _earlier_same_day(tmp_path)
+    _fail_zip_replace(monkeypatch)
+    with pytest.raises(OSError):
+        update_snapshot(tmp_path, opener=FakeOpener(FakeResp(make_zip(2))), now=_now)
+    monkeypatch.undo()
+    assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == before
+    _still_verifies(tmp_path)
+
+
+def test_zip_replace_failure_without_earlier_snapshot_leaves_nothing(tmp_path, monkeypatch):
+    _fail_zip_replace(monkeypatch)
+    with pytest.raises(OSError):
+        update_snapshot(tmp_path, opener=FakeOpener(FakeResp(make_zip(2))), now=_now)
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_failure_leaves_previous_snapshot_intact(tmp_path):
