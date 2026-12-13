@@ -708,6 +708,8 @@ calls" to the rule above (critique M1/M3), before any run, on 2026-11-12.
 2026-11-24 (DECISIONS §32, approved by Raghav, before any S3/A6 run): E1's evidence_level is module_imported_by_app, the only level DECISIONS §30 item 2 allows for PATH_TO_UNCONFIRMED_TARGET; S1's null meant 'no level emitted'.
 2026-12-13 (DECISIONS §35, approved by Raghav, before any S3/A6 run): the reference snapshot `c7ea4e15…1b08c` was lost (DECISIONS §33 Part B). (a) Records already committed stay verbatim from it. (b) Records not yet committed (E3/E3r, E5, E6, T8, T10) come from snapshot sha256 `465c2bcd46e4e8f90b41d8d6e23f218394f82796c547f1fcf9db156948964faa` and are committed verbatim, each fixture naming that sha256. (c) T10's M is recomputed on that snapshot: still 25. (d) T8's `true_symbols` is `werkzeug.formparser:MultiPartParser.parse`, listed from the diff of the real 3.0.5 and 3.0.6 wheels. (e) The real-wheel lane's pins for every row are in DECISIONS §35 item 5 and `tests/fixtures/app_scan/eval/real_wheels.json`; T5's importing dist is now the real `emails` 1.1.3. The G rules, the rows and the allowed sets are unchanged. From this commit on §4 is frozen.
 
+2026-12-13 (DECISIONS §36, approved by Raghav, **after A6 runs 1 and 2, both of which failed on E6**): a one-time exception to this section's freeze. Run 1 failed G2 on E6 on both lanes, and that stays the first result. `NAME_ESCAPE` is added to the allowed reason_code set of E6. Nothing else changes: no other row, rule or allowed set. §4 is frozen again from this commit.
+
 ## 5. Decisions (recorded 2026-11-12, Raghav)
 
 | # | Decision |

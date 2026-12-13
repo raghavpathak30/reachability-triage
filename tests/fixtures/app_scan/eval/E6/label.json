@@ -10,7 +10,8 @@
    ],
    "reason_code": [
     "NO_PATH_FOUND",
-    "PATH_TO_UNCONFIRMED_TARGET"
+    "PATH_TO_UNCONFIRMED_TARGET",
+    "NAME_ESCAPE"
    ]
   }
  },

@@ -1,7 +1,7 @@
 """The miniature lane gives the real-wheel lane's recorded outcome on every row (DECISIONS §35 Results).
 
 eval/real_lane_outcome.json is the compact form of a real-lane run. It is a record of what the scan
-said, not a label: E6's recorded outcome fails G2. Rewrite it only from a new real-lane run:
+said, not a label: E6's recorded outcome failed G2 until the exception in DECISIONS §36. Rewrite it only from a new real-lane run:
 
     python scripts/run_scan_eval.py --lane=real --json OUT.json
     PYTHONPATH=src python -m tests.scan.test_s3_lane_parity OUT.json
