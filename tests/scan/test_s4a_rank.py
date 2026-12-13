@@ -1,3 +1,4 @@
+import json
 from reachability.scan.rank import group_of, ranked
 
 
@@ -106,3 +107,51 @@ def test_rank_does_not_mutate_input():
     snapshot = copy.deepcopy(items)
     ranked(items)
     assert items == snapshot
+
+
+def _perm_result(tmp_path):
+    import dataclasses
+
+    from reachability.scan.models import Gap
+    from tests.scan.s1_support import simple_lib_scan
+    from tests.scan.test_s1_target_codes import _run
+
+    base = _run(simple_lib_scan(tmp_path))
+    mal = [{"advisory_id": f"MAL-{i % 3}", "aliases": [], "dist": d, "version": v, "signal": "mal_prefix"}
+           for i, (d, v) in enumerate([("Evil_B", "1.0"), ("evil-b", "1.0"), ("evil-a", "2.0"), ("evil-a", "10"),
+                                       ("evil-c", "1.0"), ("evil-c", "1.0")])]
+    pkgs = [{"dist": d, "version": v, "status": "pinned", "wheel_status": w}
+            for d, v, w in [("zed", "1", "fetched"), ("Alpha", "2", "no_wheel"), ("alpha", "10", "fetched"),
+                            ("mid", "1", "fetched"), ("mid", "1", "no_wheel"), ("beta", "1", "fetched")]]
+    gaps = [Gap("no_wheel", "zed", "x"), Gap("budget", "zed", "y"), Gap("no_wheel", "Alpha", "x"),
+            Gap("unparsed_file", None, "a.py"), Gap("unparsed_file", None, "b.py"), Gap("no_wheel", "alpha", "z"),
+            Gap("link_error", "mid", "m")]
+    return dataclasses.replace(base, malicious=mal, packages=pkgs, gaps=gaps)
+
+
+def test_json_lists_independent_of_input_order(tmp_path):
+    import dataclasses
+
+    from reachability.scan.render import render_json, render_text
+
+    base = _perm_result(tmp_path)
+    want_json, want_text = render_json(base), render_text(base)
+    rng = random.Random(7)
+    for _ in range(10):
+        m, p, g = list(base.malicious), list(base.packages), list(base.gaps)
+        rng.shuffle(m), rng.shuffle(p), rng.shuffle(g)
+        r = dataclasses.replace(base, malicious=m, packages=p, gaps=g)
+        assert render_json(r) == want_json
+        assert render_text(r) == want_text
+
+
+def test_sorting_keeps_content_and_duplicates(tmp_path):
+    from reachability.scan.render import to_json_dict
+
+    base = _perm_result(tmp_path)
+    d = to_json_dict(base)
+    key = lambda x: json.dumps(x, sort_keys=True)  # noqa: E731
+    assert sorted(map(key, d["malicious"])) == sorted(map(key, base.malicious))
+    assert sorted(map(key, d["inventory"]["packages"])) == sorted(map(key, base.packages))
+    assert sorted(map(key, d["gaps"])) == sorted(key(g.to_dict()) for g in base.gaps)
+    assert [m["dist"] for m in d["malicious"]][:2] == ["evil-a", "evil-a"]

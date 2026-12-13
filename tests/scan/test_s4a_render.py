@@ -143,3 +143,31 @@ def test_all_does_not_change_json(tmp_path):
 def test_no_not_reachable_in_output(tmp_path):
     res = _mixed(tmp_path)
     assert "not_reachable" not in render_text(res, show_all=True) + render_json(res)
+
+
+def test_scan_output_independent_of_requirements_order(tmp_path, capsys):
+    from reachability import cli
+    from tests.scan.s1_support import APP_CALLS_F, make_scan
+    from tests.scan.test_s4a_verbose import _strip_times
+
+    pins = {"lib": "1.0", "evil": "1.0", "evil2": "2.0", "ghost": "1.0", "ghost2": "3.0", "plain": "1.0"}
+    advs = [advisory("GHSA-aaaa-bbbb-cccc", "lib"), advisory("MAL-2026-1", "evil"),
+            advisory("MAL-2026-2", "evil2"), advisory("GHSA-gggg-gggg-gggg", "ghost"),
+            advisory("GHSA-hhhh-hhhh-hhhh", "ghost2", fixed="4.0")]
+    s = make_scan(
+        tmp_path, app_files={"main.py": APP_CALLS_F}, pins=pins, advisories=advs,
+        wheels={("lib", "1.0"): lib_files(), ("lib", "2.0"): lib_files()},
+    )
+    req = s["app"] / "requirements.txt"
+
+    def run(order, fmt):
+        req.write_text("".join(f"{d}=={pins[d]}\n" for d in order))
+        cli.main(["scan", str(s["app"]), "--snapshot", str(s["snapshot"]), "--snapshot-sha256", s["sha256"],
+                  "--wheel-dir", str(s["wheels"]), "--format", fmt, "--fail-on", "never"])
+        return capsys.readouterr().out
+
+    fwd, rev = list(pins), list(reversed(pins))
+    a, b = json.loads(run(fwd, "json")), json.loads(run(rev, "json"))
+    assert a["malicious"] and sum(1 for g in a["gaps"]) >= 2
+    assert _strip_times(a) == _strip_times(b)
+    assert run(fwd, "text") == run(rev, "text")

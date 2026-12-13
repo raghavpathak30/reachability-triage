@@ -43,6 +43,35 @@ def ranked(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(findings, key=_key)
 
 
+def _dump(x: Any) -> str:
+    return json.dumps(x, sort_keys=True, default=str)
+
+
+def sorted_dist_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Order malicious entries and inventory packages: canonical dist, version string, advisory id, dump."""
+    return sorted(
+        rows,
+        key=lambda r: (
+            canonicalize_name(str(r.get("dist") or "")),
+            str(r.get("version") or ""),
+            str(r.get("advisory_id") or ""),
+            _dump(r),
+        ),
+    )
+
+
+def sorted_gaps(gaps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return sorted(
+        gaps,
+        key=lambda g: (
+            canonicalize_name(str(g.get("dist") or "")),
+            str(g.get("kind") or ""),
+            str(g.get("detail") or ""),
+            _dump(g),
+        ),
+    )
+
+
 GROUP_NAMES = {
     1: "reachable",
     2: "reachable only from tests",
