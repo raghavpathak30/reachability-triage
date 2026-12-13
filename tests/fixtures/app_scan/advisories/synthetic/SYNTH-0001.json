@@ -1,0 +1,32 @@
+{
+ "schema_version": "1.9.0",
+ "id": "SYNTH-0001",
+ "modified": "2026-11-24T00:00:00Z",
+ "aliases": [],
+ "summary": "synthetic advisory for S2a row E4w and T5",
+ "details": "Synthetic. Names no function.",
+ "affected": [
+  {
+   "package": {
+    "name": "dkimpy",
+    "ecosystem": "PyPI"
+   },
+   "versions": [
+    "1.1.8"
+   ],
+   "ranges": [
+    {
+     "type": "ECOSYSTEM",
+     "events": [
+      {
+       "introduced": "0"
+      },
+      {
+       "fixed": "1.1.9"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,27 @@
+{
+ "id": "T2",
+ "advisories": {
+  "SYNTH-0003": {
+   "verdict": [
+    "unknown"
+   ],
+   "evidence_level": [
+    "package_installed_not_imported"
+   ],
+   "reason_code": [
+    "NOT_IMPORTED_BY_APP_CODE"
+   ]
+  }
+ },
+ "inventory": {
+  "tzdata": {
+   "version": "2024.2",
+   "status": "pinned"
+  }
+ },
+ "closure_complete": true,
+ "closure_gap_kinds": [],
+ "malicious": [],
+ "summary_lead": null,
+ "note": "stdlib loader: the app uses zoneinfo.ZoneInfo, which loads tzdata by name at run time"
+}

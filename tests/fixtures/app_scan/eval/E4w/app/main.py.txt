@@ -1,0 +1,9 @@
+import dkim
+
+
+def main():
+    return dkim
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,33 @@
+{
+ "id": "T5",
+ "advisories": {
+  "SYNTH-0001": {
+   "verdict": [
+    "unknown"
+   ],
+   "evidence_level": [
+    "no_target_symbol"
+   ],
+   "reason_code": [
+    "NO_WHEEL"
+   ]
+  }
+ },
+ "inventory": {
+  "mailguard": {
+   "version": "1.0.0",
+   "status": "pinned"
+  },
+  "dkimpy": {
+   "version": "1.1.8",
+   "status": "pinned"
+  }
+ },
+ "closure_complete": false,
+ "closure_gap_kinds": [
+  "no_wheel"
+ ],
+ "malicious": [],
+ "summary_lead": null,
+ "note": "unseen code: dkimpy is sdist-only and is a dependency of the imported (synthetic) dist mailguard"
+}

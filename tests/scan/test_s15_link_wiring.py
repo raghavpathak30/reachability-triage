@@ -77,7 +77,7 @@ def test_link_step_exception_becomes_link_error_gap_and_scan_continues(tmp_path,
     assert gaps[0]["dist"] is None
     assert gaps[0]["detail"].startswith("link step: RuntimeError: ")
     assert "\x1b" not in gaps[0]["detail"]
-    assert d["closure_complete"] is False
+    assert d["closure_complete"] is True  # §32 item 1: link_error is not a closure gap
     assert d["stats"]["link_edges_total"] == 0
 
 

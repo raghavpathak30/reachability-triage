@@ -20,7 +20,7 @@ def test_e1_end_to_end(tmp_path):
     f = res.findings[0]
     assert f.advisory_id == "GHSA-r7w7-9xr2-qq2r"
     label = json.loads((E1_LABEL).read_text())
-    assert f.verdict == label["verdict"] == "unknown" and f.evidence_level is None
+    assert f.verdict == label["verdict"] == "unknown" and f.evidence_level == label["evidence_level"] == "module_imported_by_app"
     assert f.reason_code == label["reason_code"] == "PATH_TO_UNCONFIRMED_TARGET"
     assert f.fixed_in == "1.1.14" and f.version == "1.1.13"
     assert f.path is None and f.partial_path

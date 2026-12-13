@@ -60,4 +60,5 @@ def test_only_py_and_record_written(tmp_path):
     )
     extract_wheel(whl, tmp_path / "out")
     written = sorted(p.relative_to(tmp_path / "out").as_posix() for p in (tmp_path / "out").rglob("*") if p.is_file())
-    assert written == ["p-1.0.dist-info/RECORD", "p/__init__.py"]
+    # DECISIONS §32 item 5: top-level dist-info METADATA is now extracted too.
+    assert written == ["p-1.0.dist-info/METADATA", "p-1.0.dist-info/RECORD", "p/__init__.py"]

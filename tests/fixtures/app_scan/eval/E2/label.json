@@ -1,0 +1,27 @@
+{
+ "id": "E2",
+ "advisories": {
+  "GHSA-r7w7-9xr2-qq2r": {
+   "verdict": [
+    "unknown"
+   ],
+   "evidence_level": [
+    "package_installed_not_imported"
+   ],
+   "reason_code": [
+    "NOT_IMPORTED_BY_APP_CODE"
+   ]
+  }
+ },
+ "inventory": {
+  "langchain-openai": {
+   "version": "1.1.13",
+   "status": "pinned"
+  }
+ },
+ "closure_complete": true,
+ "closure_gap_kinds": [],
+ "malicious": [],
+ "summary_lead": null,
+ "note": "E1's record and stand-in wheels; the app never imports langchain_openai"
+}

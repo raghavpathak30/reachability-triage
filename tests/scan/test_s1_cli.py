@@ -24,7 +24,7 @@ def test_json_output(tmp_path, capsys):
     d = json.loads(capsys.readouterr().out)
     assert d["schema_version"] == "0"
     assert d["snapshot"]["sha256"] == r["sha256"] and d["snapshot"]["date"] == "2026-11-12"
-    assert d["import_closure_evaluated"] is False
+    assert d["import_closure_evaluated"] is True
     f = d["findings"][0]
     assert f["verdict"] == "reachable" and f["evidence_level"] == "path_proven"
     assert f["path"][-1]["callee"] == "anyio._core._subprocesses:open_process"
@@ -37,7 +37,7 @@ def test_text_output(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "fix: upgrade anyio 4.14.0 -> 4.14.2" in out
     assert "app/main.py:" in out and "-> anyio._core._subprocesses:open_process" in out
-    assert "Import closure was not evaluated" in out
+    assert "Import closure was not evaluated" not in out and out.rstrip().endswith("closure complete")  # §32: closure is evaluated
 
 
 def test_missing_snapshot_exit_2(tmp_path, capsys):

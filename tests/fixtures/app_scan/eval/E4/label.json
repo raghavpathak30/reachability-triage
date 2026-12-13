@@ -1,0 +1,27 @@
+{
+ "id": "E4",
+ "advisories": {
+  "GHSA-7735-w2jp-gvg6": {
+   "verdict": [
+    "unknown"
+   ],
+   "evidence_level": [
+    "no_target_symbol"
+   ],
+   "reason_code": [
+    "NO_FIX_VERSION"
+   ]
+  }
+ },
+ "inventory": {
+  "vanna": {
+   "version": "0.5.5",
+   "status": "pinned"
+  }
+ },
+ "closure_complete": true,
+ "closure_gap_kinds": [],
+ "malicious": [],
+ "summary_lead": null,
+ "note": "real advisory record (verbatim), stand-in vanna wheel; the app imports vanna and calls ask; the advisory lists no fixed version"
+}

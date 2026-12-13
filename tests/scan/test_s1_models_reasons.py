@@ -25,7 +25,7 @@ def test_every_code_has_allowed_levels():
 
 
 def test_s1_does_not_emit_closure_codes():
-    assert ReasonCode.NOT_IMPORTED_BY_APP_CODE not in S1_EMITTED
+    assert ReasonCode.NOT_IMPORTED_BY_APP_CODE in S1_EMITTED  # S2a emits it (§32)
     assert ReasonCode.DEPENDENCY_PIN_FIX not in S1_EMITTED
 
 

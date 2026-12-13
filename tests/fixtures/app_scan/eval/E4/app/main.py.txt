@@ -1,0 +1,9 @@
+import vanna
+
+
+def main():
+    return vanna.ask("how many users?")
+
+
+if __name__ == "__main__":
+    main()

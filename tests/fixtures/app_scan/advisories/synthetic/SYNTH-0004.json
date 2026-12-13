@@ -1,0 +1,19 @@
+{
+ "schema_version": "1.9.0",
+ "id": "SYNTH-0004",
+ "modified": "2026-11-24T00:00:00Z",
+ "aliases": [],
+ "summary": "synthetic advisory for S2a row T3",
+ "details": "Synthetic. Names no function.",
+ "affected": [
+  {
+   "package": {
+    "name": "psycopg",
+    "ecosystem": "PyPI"
+   },
+   "versions": [
+    "3.2.3"
+   ]
+  }
+ ]
+}

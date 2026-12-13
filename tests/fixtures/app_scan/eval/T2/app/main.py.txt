@@ -1,0 +1,9 @@
+from zoneinfo import ZoneInfo
+
+
+def main():
+    return ZoneInfo("America/New_York")
+
+
+if __name__ == "__main__":
+    main()

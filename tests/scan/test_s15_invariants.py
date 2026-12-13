@@ -68,7 +68,7 @@ def test_findings_respect_s15_invariants(tmp_path, name):
     res = run_scan(setup["app"], setup["snapshot"], setup["sha256"], fetcher, **kw)
     for f in res.findings:
         if f.reason_code == "PATH_TO_UNCONFIRMED_TARGET":
-            assert f.verdict == "unknown" and f.evidence_level is None
+            assert f.verdict == "unknown" and f.evidence_level == "module_imported_by_app"  # §32 item 2
             assert f.partial_path and f.path is None
             assert f.partial_path[-1].callee in {t.node_id for t in f.targets if t.confidence == "medium"}
         if f.evidence_level == "path_proven":

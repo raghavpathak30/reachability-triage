@@ -36,7 +36,7 @@ def test_no_fixed_version(tmp_path):
     s = _scan(tmp_path, {("lib", "1.0"): lib_files()}, advisory("GHSA-aaaa-bbbb-cccc", "lib", fixed=None))
     res = _run(s, Rec(s["wheels"]))
     f = res.findings[0]
-    assert f.verdict == "unknown" and f.reason_code == "NO_FIX_VERSION" and f.evidence_level is None
+    assert f.verdict == "unknown" and f.reason_code == "NO_FIX_VERSION" and f.evidence_level == "no_target_symbol"  # §32 item 2
     assert f.fixed_in is None
     assert not any("/2.0/" in u for u in Rec.urls)
 
@@ -108,7 +108,7 @@ def test_first_fixed_version_above_installed_is_used(tmp_path):
 def test_targets_truncated_flag_on_finding(tmp_path):
     many_old = "".join(f"def f{i:02d}(): return 1\n" for i in range(25))
     many_new = "".join(f"def f{i:02d}(): return 2\n" for i in range(25))
-    s = _scan(tmp_path, {("lib", "1.0"): lib_files(many_old), ("lib", "2.0"): lib_files(many_new)}, app="x = 1\n")
+    s = _scan(tmp_path, {("lib", "1.0"): lib_files(many_old), ("lib", "2.0"): lib_files(many_new)}, app="import lib.core  # imported, so not level 2 (§32 item 2)\nx = 1\n")
     f = _run(s).findings[0]
     assert f.targets_truncated is True and len(f.targets) == 20
     assert f.reason_code == "NO_APP_ENTRYPOINTS"

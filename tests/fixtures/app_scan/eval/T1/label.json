@@ -1,0 +1,47 @@
+{
+ "id": "T1",
+ "advisories": {
+  "SYNTH-0002": {
+   "verdict": [
+    "unknown"
+   ],
+   "evidence_level": [
+    "package_installed_not_imported"
+   ],
+   "reason_code": [
+    "NOT_IMPORTED_BY_APP_CODE"
+   ]
+  }
+ },
+ "inventory": {
+  "fastapi": {
+   "version": "0.115.6",
+   "status": "pinned"
+  },
+  "starlette": {
+   "version": "0.41.3",
+   "status": "pinned"
+  },
+  "uvicorn": {
+   "version": "0.32.1",
+   "status": "pinned"
+  },
+  "httptools": {
+   "version": "0.6.4",
+   "status": "pinned"
+  }
+ },
+ "closure_complete": true,
+ "closure_gap_kinds": [],
+ "malicious": [],
+ "summary_lead": null,
+ "evidence_contains": {
+  "depended_on_by": [
+   "uvicorn"
+  ],
+  "dist_entry_points": [
+   "uvicorn:console_scripts:uvicorn"
+  ]
+ },
+ "note": "host loads deps: the app imports fastapi only; uvicorn (the server) requires httptools via its standard extra; stand-in wheels"
+}

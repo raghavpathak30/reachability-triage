@@ -29,6 +29,59 @@ def _has_py(path: Path) -> bool:
     return any(True for _ in path.rglob("*.py"))
 
 
+MAX_APP_FILES = 20_000
+MAX_APP_BYTES = 200 * 1024 * 1024
+MAX_APP_DEPTH = 32
+
+
+class ScanInputBudgetError(ScanError):
+    """The app directory is larger than the scan input budget (PHASE_APP_SCAN §2.8)."""
+
+
+def check_app_input(app_dir: Path) -> dict[str, int]:
+    """One pre-pass over the app walk; stops at the first limit exceeded.
+
+    Counts every file visited outside excluded directories (any type, symlinks included),
+    the bytes of `.py` files only, and the depth of the directories the walk descends into.
+    """
+    files = py_bytes = max_depth = 0
+    stack: list[tuple[Path, int]] = [(app_dir, 0)]
+    while stack:
+        d, depth = stack.pop()
+        try:
+            entries = sorted(os.scandir(d), key=lambda e: e.name)
+        except OSError:
+            continue  # the real walk records the unreadable_path gap
+        for e in entries:
+            try:
+                is_dir = e.is_dir(follow_symlinks=False)
+            except OSError:
+                is_dir = False
+            if is_dir:
+                if _is_excluded(e.name):
+                    continue
+                if depth + 1 > MAX_APP_DEPTH:
+                    raise ScanInputBudgetError(
+                        f"scan input exceeds the depth limit of {MAX_APP_DEPTH} directories: app/{Path(e.path).relative_to(app_dir).as_posix()}"
+                    )
+                max_depth = max(max_depth, depth + 1)
+                stack.append((Path(e.path), depth + 1))
+                continue
+            files += 1
+            if files > MAX_APP_FILES:
+                raise ScanInputBudgetError(f"scan input exceeds the limit of {MAX_APP_FILES:,} files")
+            if e.name.endswith(".py"):
+                try:
+                    py_bytes += e.stat(follow_symlinks=False).st_size
+                except OSError:
+                    pass
+                if py_bytes > MAX_APP_BYTES:
+                    raise ScanInputBudgetError(
+                        f"scan input exceeds the limit of {MAX_APP_BYTES // (1024 * 1024)} MB of .py files"
+                    )
+    return {"app_files_visited": files, "app_py_bytes": py_bytes, "app_max_depth": max_depth}
+
+
 @dataclass
 class AppFile:
     source: Path  # real file under the scan root

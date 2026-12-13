@@ -27,7 +27,8 @@ def test_fetch_e1_wheels_and_extract_py_only(tmp_path):
         assert fd.status == "fetched"
         assert (fd.root / "langchain_openai" / "chat_models" / "base.py").is_file()
         files = [p for p in fd.root.rglob("*") if p.is_file()]
-        assert all(p.suffix == ".py" or p.name == "RECORD" for p in files)
+        # DECISIONS §32 item 5: METADATA and entry_points.txt are extracted too.
+        assert all(p.suffix == ".py" or p.name in ("RECORD", "METADATA", "entry_points.txt") for p in files)
     assert f.downloads == 2
     assert res.gaps == []
 
