@@ -27,6 +27,7 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--member", default=None)
     scan.add_argument("--format", choices=["text", "json"], default="text")
     scan.add_argument("--cache-dir", default=None)
+    scan.add_argument("--all", action="store_true", help="list every finding in text output (JSON always does)")
     scan.add_argument("--fail-on", choices=["reachable", "never"], default="reachable")
     scan.add_argument("--wheel-dir", default=None, help="offline wheel source (testing)")
     db = sub.add_parser("db", allow_abbrev=False, help="manage the local advisory snapshot")
@@ -117,7 +118,7 @@ def _scan(args: argparse.Namespace) -> int:
     reconfigure = getattr(sys.stdout, "reconfigure", None)
     if reconfigure is not None:
         reconfigure(errors="backslashreplace")
-    _write_stdout(render_json(result) if args.format == "json" else render_text(result))
+    _write_stdout(render_json(result) if args.format == "json" else render_text(result, show_all=args.all))
     return _exit_code(result, args.fail_on)
 
 

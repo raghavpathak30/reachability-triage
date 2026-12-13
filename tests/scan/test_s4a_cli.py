@@ -84,7 +84,7 @@ def test_ascii_stdout_with_non_ascii_output_still_completes(tmp_path):
     r = mat.materialize_e1b(tmp_path)
     code = (
         "import reachability.cli as c, sys\n"
-        "c.render_text = lambda res: 'caf\\u00e9\\n'\n"
+        "c.render_text = lambda res, **kw: 'caf\\u00e9\\n'\n"
         f"sys.exit(c.main({_scan_args(r)!r}))\n"
     )
     env = dict(_env(), PYTHONIOENCODING="ascii")

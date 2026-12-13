@@ -2,7 +2,7 @@ import json
 from typing import Any
 
 from reachability.scan.models import ScanResult
-from reachability.scan.rank import group_counts, ranked
+from reachability.scan.rank import group_counts, group_of, ranked
 from reachability.scan.reasons import ReasonCode
 from reachability.scan.textsafe import strip_control, strip_control_line
 
@@ -53,31 +53,65 @@ def render_json(result: ScanResult) -> str:
     return json.dumps(to_json_dict(result), indent=2, sort_keys=False) + "\n"
 
 
-def render_text(result: ScanResult) -> str:
+def _reason_summary(findings: list[dict[str, Any]], group: int) -> str:
+    counts: dict[str, int] = {}
+    for f in findings:
+        if group_of(f) == group:
+            code = str(f.get("reason_code") or "")
+            counts[code] = counts.get(code, 0) + 1
+    top = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
+    return ", ".join(f"{code} {n}" for code, n in top)
+
+
+def _block(f: dict[str, Any], group: int, out: list[str]) -> None:
+    if group == 3:
+        out.append(f"{f['advisory_id']} {f['dist']} {f['version']}: unknown ({f['reason_code']})")
+        edges = f["partial_path"] or []
+    else:
+        out.append(f"{f['advisory_id']} {f['dist']} {f['version']}: {f['verdict']} (path_proven)")
+        edges = f["path"] or []
+    for e in edges:
+        out.append(f"  {e['file']}:{e['lineno']} {e['caller']} -> {e['callee']}")
+    if f["fixed_in"]:
+        out.append(f"  fix: upgrade {f['dist']} {f['version']} -> {f['fixed_in']}")
+
+
+def render_text(result: ScanResult, show_all: bool = False) -> str:
     d = to_json_dict(result)
+    findings = d["findings"]
     out: list[str] = []
     if d["lead"]:
         out.append(d["lead"])
+    out.append(f"advisories as of {d['snapshot']['date']}")
+    for label, count in group_counts(findings):
+        group = int(label.split()[1])
+        line = f"{label}: {count}"
+        if group >= 4 and count:
+            line += f" ({_reason_summary(findings, group)})"
+        out.append(line)
     s = d["summary"]["verdicts"]
     out.append(
-        f"{len(d['findings'])} advisories matched on pinned packages: "
+        f"{len(findings)} advisories matched on pinned packages: "
         f"{s['reachable']} reachable, {s['reachable_only_from_tests']} reachable only from tests, "
         f"{s['unknown']} unknown"
     )
-    out.append(f"advisories as of {d['snapshot']['date']}")
-    for label, count in group_counts(d["findings"]):
-        out.append(f"{label}: {count}")
     if d["malicious"]:
         out.append("malicious packages:")
         for m in d["malicious"]:
             out.append(f"  {m['advisory_id']} {m['dist']} {m['version']} ({m['signal']})")
-    for f in d["findings"]:
-        if f["evidence_level"] != "path_proven":
-            continue
-        out.append(f"{f['advisory_id']} {f['dist']} {f['version']}: {f['verdict']} (path_proven)")
-        for e in f["path"]:
-            out.append(f"  {e['file']}:{e['lineno']} {e['caller']} -> {e['callee']}")
-        out.append(f"  fix: upgrade {f['dist']} {f['version']} -> {f['fixed_in']}")
+    for f in findings:
+        group = group_of(f)
+        if group <= 3:
+            _block(f, group, out)
+    if show_all:
+        rest = [f for f in findings if group_of(f) > 3]
+        if rest:
+            out.append("other findings (--all):")
+            for f in rest:
+                out.append(
+                    f"  {f['advisory_id']} {f['dist']} {f['version']}: "
+                    f"{f['reason_code'] or f['verdict']} ({f['evidence_level']})"
+                )
     levels = d["summary"]["evidence"]
     if levels:
         out.append("evidence levels:")
