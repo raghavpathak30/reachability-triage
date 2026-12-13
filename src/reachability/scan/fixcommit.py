@@ -170,8 +170,10 @@ class DiffStore:
         max_diffs: int | None = None,
         max_seconds: float | None = None,
         clock: Callable[[], float] = time.monotonic,
+        no_source_reason: str = "no diff source",
     ):
         self.root = Path(cache_root) / "fix-commits"
+        self.no_source_reason = no_source_reason
         self.fetcher = fetcher
         self.max_diffs = MAX_DIFFS if max_diffs is None else max_diffs
         self.max_seconds = DIFFS_TOTAL_SECONDS if max_seconds is None else max_seconds
@@ -211,7 +213,7 @@ class DiffStore:
                 pass
             cache.unlink(missing_ok=True)  # corrupt: refetch once
         if self.fetcher is None:
-            return self._fail(commit, "no diff source")
+            return self._fail(commit, self.no_source_reason)
         if self.attempted >= self.max_diffs:
             return self._fail(commit, f"diff budget: {self.max_diffs}")
         if self.spent >= self.max_seconds:

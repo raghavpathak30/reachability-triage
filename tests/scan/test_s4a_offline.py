@@ -88,3 +88,47 @@ def test_offline_with_wheel_dir_allowed(tmp_path):
     res = run_scan(s["app"], s["snapshot"], s["sha256"], LocalDirFetcher(s["wheels"]), offline=True)
     (f,) = res.findings
     assert f.verdict == "reachable"
+
+
+from tests.scan.s1_support import LIB_F_DIFF, SHA
+
+
+class _Diffs:
+    def __init__(self):
+        self.calls = 0
+
+    def fetch_diff(self, owner, repo, sha):
+        self.calls += 1
+        return LIB_F_DIFF
+
+
+def test_uncached_fix_diff_is_fix_commit_unavailable_with_reason(tmp_path):
+    s = simple_lib_scan(tmp_path)
+    cache = tmp_path / "cache"
+    _online(s, cache)  # wheels cached; the diff came from a local dir, which is never cached
+    res = _offline(s, cache)
+    gaps = [g for g in res.gaps if g.kind == "fix_commit_unavailable"]
+    assert len(gaps) == 1 and gaps[0].detail == f"owner/repo@{SHA}: not fetched: --offline"
+    (f,) = res.findings
+    assert f.evidence_level != "path_proven" and f.reason_code == "PATH_TO_UNCONFIRMED_TARGET"
+    assert res.stats["fix_diffs_unavailable"] == {"not fetched: --offline": 1}
+
+
+def test_cached_fix_diff_used_offline(tmp_path):
+    s = simple_lib_scan(tmp_path)
+    cache = tmp_path / "cache"
+    fetcher = _Diffs()
+    (on,) = _online(s, cache, diff_fetcher=fetcher).findings
+    assert on.evidence_level == "path_proven" and fetcher.calls == 1
+    res = _offline(s, cache)
+    (off,) = res.findings
+    assert off.to_dict() == on.to_dict()
+    assert not [g for g in res.gaps if g.kind == "fix_commit_unavailable"]
+
+
+def test_no_source_reason_default_unchanged(tmp_path):
+    from reachability.scan.fixcommit import Commit, DiffStore
+
+    store = DiffStore(tmp_path, None)
+    assert store.get(Commit("o", "r", "a" * 40)) == (None, "no diff source")
+    assert DiffStore(tmp_path, None, no_source_reason="x").get(Commit("o", "r", "b" * 40)) == (None, "x")

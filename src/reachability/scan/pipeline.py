@@ -212,7 +212,12 @@ def run_scan(
         t_fix = clock()
         if diff_fetcher is None and isinstance(fetcher, LocalDirFetcher):
             diff_fetcher = LocalDiffDir(fetcher.wheel_dir / "fix-commits")
-        fix = FixContext(DiffStore(store, diff_fetcher, clock=clock))
+        fix = FixContext(
+            DiffStore(
+                store, diff_fetcher, clock=clock,
+                **({"no_source_reason": OFFLINE_REASON} if offline and diff_fetcher is None else {}),
+            )
+        )
         _prefetch_diffs(report, snapshot, fetched, fix_fetched, fix, gaps)
         fix_commit_seconds = clock() - t_fix
 
