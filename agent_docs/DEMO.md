@@ -1,82 +1,105 @@
-# Demo: talking points and timing
+# Demo: one scan of open-webui
 
-`scripts/demo.sh` runs a narrated demo of the compose stack. The human records it;
-the script only prints and waits. Needs Docker with Compose v2 and no API key.
+This is one real run of the `reachability` command on open-webui, an open-source Python app. It is the app the scanner was developed against. The run used the 1.0.0 wheel with default settings. The saved text output is excerpted below, with nothing changed.
 
-```
-bash scripts/demo.sh                 # paced, ~2-3 minutes
-DEMO_PACE=0 bash scripts/demo.sh     # no pauses, for a quick check
-```
+## What was run
 
-It exits non-zero on a failed job, a poll timeout, or a verdict other than the one
-each case expects, and it always tears the stack down (`docker compose down -v`).
+- The wheel was built from the branch commit `6dc33f4` (version 1.0.0, before any tag existed), and installed alone, with its one dependency `packaging` 26.4, into a new virtual environment. `PYTHONPATH` was not set. The wheel's sha256 is `379f738119b998d5bcf5a0e18a75a571ee02826081f6bd987bf6c877d40740cd`.
+- open-webui at commit `b0e6098e940942281d9c83f3529ea117287a3a22`, read from its `uv.lock`. The app is parsed. It is never built, installed or run.
+- The snapshot was `osv-pypi-2026-12-12.zip`, passed with its sha256.
+- The cache directory and the Python version are the defaults. The scan chose Python 3.12 because `uv.lock` says `requires-python ">=3.11, <3.13.0"` (line 2 of the output).
 
-## Say this first, and again at the end: this is STUB mode
-
-- The demo runs in **stub mode** (`TRIAGE_LLM_MODE=stub`): the LLM client is a
-  deterministic policy stub (`DeterministicPolicyStubLLMClient`), **not a real
-  model**. Do not describe any verdict in it as coming from a model.
-- What is real in both modes: the static index and call-graph analysis
-  (`build_repo_index`, `compute_reachability`, tool dispatch). The verdict comes
-  from that analysis, not from model prose.
-- The script prints `llm_mode` next to every verdict it shows. Point at it.
-
-## Timing map (default pace, approximate)
-
-| time | segment | what to say |
-|---|---|---|
-| 0:00 | intro | the question: is the vulnerable function reachable from the package's entrypoints? Stub mode, what is real |
-| 0:40 | stack up | Postgres, migrations, API, worker, web under compose; offline fixture wheels, no network. Allow 20-60 s for the image build and start |
-| 1:10 | case 1, reachable | fixture 02: entrypoint to sink in three hops. The verdict carries the call path as evidence |
-| 1:35 | case 2, not_reachable | fixture 09: the module is never imported. The reason is "no call path"; this is the noise a version scanner cannot filter |
-| 2:00 | case 3, unknown | fixture 13: `getattr` with no literal name. The analysis cannot rule the function out, so it says `unknown` |
-| 2:30 | why unknown | a wrong confident `not_reachable` is the worst outcome; every LLM failure also degrades to `unknown` |
-| 2:45 | caveats | stub mode; local only; real-model injection resistance unclaimed |
-
-## Caveats to state honestly
-
-- Stub mode only. The real-model path exists (`TRIAGE_LLM_MODE=groq`) but is not
-  what this demo runs.
-- Real-model injection resistance is **unclaimed**: in the latest real-model run
-  (Phase 9, `agent_docs/PHASE9_RESULTS.md`) 1 of 9 adversarial runs finished, with no
-  manipulation, and 6 ended in `budget_exceeded`. Budget exhaustion is not counted as
-  resistance (`DECISIONS.md` §13, §17).
-- The three packages are fixture repos packed as offline wheels
-  (`scripts/build_fixture_wheels.py`), chosen from `tests/fixtures/l5/` (02, 09, 13).
-  Fixture 13's label allows `unknown` or `reachable`; the stub gives `unknown`.
-- Local only: no authentication, no deployment, no hosted endpoint.
-- The worker healthcheck proves database connectivity only; job-processing
-  liveness is proven by `scripts/smoke_compose.sh`.
-
-## UI walkthrough (browser)
-
-`scripts/demo.sh` is the non-browser equivalent of the same three cases. For the
-browser, use the same offline fixture wheels (they are not on PyPI):
+The command (the author's home directory is written as `~` here; the run used the full path):
 
 ```
-python3 scripts/build_fixture_wheels.py --out <DIR>
-FIXTURE_WHEELS_DIR=<DIR> docker compose -f docker-compose.yml -f docker-compose.smoke.yml up -d --build --wait
+reachability scan ~/reachability-research/apps/open-webui --snapshot ~/osv-snapshots/osv-pypi-2026-12-12.zip --snapshot-sha256 465c2bcd46e4e8f90b41d8d6e23f218394f82796c547f1fcf9db156948964faa
 ```
 
-Open `http://127.0.0.1:8080` (`WEB_PORT` changes it). In the form, enter Version `1.0`,
-Target module `pkg.sink`, Target symbol `vulnerable`, and one Package per case:
+The exit code was 1, because two findings are `reachable`. Nothing was written to stderr.
 
-| Package | Expected on the job page (stub mode) |
-|---|---|
-| `reach-fx-02` | Reachable, a 3-edge call path |
-| `reach-fx-09` | No path found, with the reason "no call path found from any entrypoint to ..." (`src/reachability/index/reachability.py:234`) |
-| `reach-fx-13` | Unknown; the last path edge is a low-confidence `dynamic_dispatch` edge |
+## The output (lines 1 to 36 of 129)
 
-Every job shows the LLM mode "stub (deterministic policy, not a real model)". Fixture
-13's label allows `unknown` or `reachable` (`tests/fixtures/l5/13_getattr_dynamic_dispatch/label.json`);
-the demo and smoke scripts check for exactly `unknown`, so treat `reachable` as a
-mismatch with the expected stub result.
+Read this first. These two are the only `path_proven` findings in all five apps that the project scanned (`DECISIONS.md` sections 38 and 42), and both are in open-webui, the app the scanner was developed against. Do not read them as how often the scanner finds a proven path in other apps.
 
-While a job is queued or running, the heading, the Package row (`package==version`) and the
-Target row show what you submitted, taken from the `target` field of
-`GET /v1/triage/{id}` (`web/src/routes/JobPage.tsx:126-141`, `DECISIONS.md` §21). Before
-the first response arrives they read "Checking".
+```
+advisories as of 2026-12-12
+target Python 3.12 (uv.lock requires-python ">=3.11, <3.13.0")
+group 1 reachable: 2
+group 2 reachable only from tests: 0
+group 3 unknown (PATH_TO_UNCONFIRMED_TARGET): 17
+group 4 module imported by app: 84 (LOW_CONFIDENCE_PATH 83, OPAQUE_CALL 1)
+group 5 no target symbol: 32 (NO_FIX_VERSION 30, NATIVE_ONLY_CHANGE 1, NO_WHEEL 1)
+group 6 package installed not imported: 6 (NOT_IMPORTED_BY_APP_CODE 6)
+141 advisories matched on pinned packages: 2 reachable, 0 reachable only from tests, 139 unknown
+GHSA-3w57-8xmc-8v26 anyio 4.14.0: reachable (path_proven)
+  app/backend/open_webui/routers/automations.py:235 open_webui.routers.automations:create_new_automation -> open_webui.utils.recurrence:validate_rrule
+  app/backend/open_webui/utils/recurrence.py:131 open_webui.utils.recurrence:validate_rrule -> open_webui.utils.recurrence:_get_next_occurrences
+  app/backend/open_webui/utils/recurrence.py:107 open_webui.utils.recurrence:_get_next_occurrences -> anyio.to_process:run_sync
+  anyio/anyio/to_process.py:151 anyio.to_process:run_sync -> anyio._core._subprocesses:open_process
+  fix: upgrade anyio 4.14.0 -> 4.14.2
+GHSA-w6j9-cwv2-h6wq pyjwt 2.13.0: reachable (path_proven)
+  app/backend/open_webui/main.py:3055 open_webui.main:oauth_backchannel_logout -> open_webui.utils.oauth:OAuthManager.handle_backchannel_logout
+  app/backend/open_webui/utils/oauth.py:2427 open_webui.utils.oauth:OAuthManager.handle_backchannel_logout -> jwt.api_jwk:PyJWKSet.from_dict
+  pyjwt/jwt/api_jwk.py:162 jwt.api_jwk:PyJWKSet.from_dict -> jwt.api_jwk:PyJWKSet.__init__
+  pyjwt/jwt/api_jwk.py:147 jwt.api_jwk:PyJWKSet.__init__ -> jwt.api_jwk:PyJWK.__init__
+  fix: upgrade pyjwt 2.13.0 -> 2.14.0
+GHSA-5p39-cfhj-2xmp anyio 4.14.0: unknown (PATH_TO_UNCONFIRMED_TARGET)
+  app/backend/open_webui/routers/automations.py:235 open_webui.routers.automations:create_new_automation -> open_webui.utils.recurrence:validate_rrule
+  app/backend/open_webui/utils/recurrence.py:131 open_webui.utils.recurrence:validate_rrule -> open_webui.utils.recurrence:_get_next_occurrences
+  app/backend/open_webui/utils/recurrence.py:107 open_webui.utils.recurrence:_get_next_occurrences -> anyio.to_process:run_sync
+  anyio/anyio/to_process.py:151 anyio.to_process:run_sync -> anyio._core._subprocesses:open_process
+  fix: upgrade anyio 4.14.0 -> 4.14.2
+GHSA-82r6-8w77-94w6 anyio 4.14.0: unknown (PATH_TO_UNCONFIRMED_TARGET)
+  app/backend/open_webui/routers/automations.py:235 open_webui.routers.automations:create_new_automation -> open_webui.utils.recurrence:validate_rrule
+  app/backend/open_webui/utils/recurrence.py:131 open_webui.utils.recurrence:validate_rrule -> open_webui.utils.recurrence:_get_next_occurrences
+  app/backend/open_webui/utils/recurrence.py:107 open_webui.utils.recurrence:_get_next_occurrences -> anyio.to_process:run_sync
+  anyio/anyio/to_process.py:151 anyio.to_process:run_sync -> anyio._core._subprocesses:open_process
+  fix: upgrade anyio 4.14.0 -> 4.14.2
+GHSA-cg8m-r9f2-5wm2 black 26.5.1: unknown (PATH_TO_UNCONFIRMED_TARGET)
+  app/backend/open_webui/routers/utils.py:33 open_webui.routers.utils:format_code -> black:format_str
+  fix: upgrade black 26.5.1 -> 26.10.1
+```
 
-Tear down with `docker compose -f docker-compose.yml -f docker-compose.smoke.yml down -v`.
+### The end of the output
 
-`agent_docs/screenshots/demo.gif` - to be recorded. The file does not exist yet.
+The last two lines of the same file, with the first line shortened here (the real line lists 149 package names; `...` marks what was cut):
+
+```
+fetch budget reached; not fetched: jsonschema, jsonschema-specifications, kubernetes, langchain-classic, ...
+closure incomplete: 153 gaps (see --format json)
+```
+
+This scan did not look at everything. The default budget is 150 distributions, and 149 packages were not fetched. So the findings that are `unknown`, and those in the group "package installed not imported", rest on an incomplete closure. Read them with that in mind. `--max-deps` raises the cap.
+
+The first lines say how many findings are in each group. Of 141 findings, 2 are `reachable`, 17 are `unknown (PATH_TO_UNCONFIRMED_TARGET)`, and 122 are in groups 4 to 6, which the text shows only as counts. `unknown` does not mean safe. It means the scan could not tell. The README explains each group and reason code.
+
+For each `reachable` finding, the lines under it are the call path, one call per line, from the app's code to the function that the fix changed. The `fix:` line says which version removes the advisory.
+
+The author checked the final callee of these two findings by hand, and both are true symbols of their advisories (`DECISIONS.md` section 42, item 1). That is a check of two findings.
+
+## What can differ when you run it
+
+- With `--python 3.13`, the groups 4 to 6 count 80, 33 and 9 findings instead of 84, 32 and 6; the other counts stay the same (`DECISIONS.md` section 42).
+- The scan fetches the fix-commit diffs from github.com. If github.com refuses a diff, or serves it later than before, a finding can change. A different snapshot gives different counts too.
+- The first run downloads the wheels and is slow. `DECISIONS.md` section 42 records 302 s for a first run of this app with the default Python version, and 137 s for a second run with the cache filled. Your times will differ.
+
+## Run it on your own app
+
+```
+reachability db update
+reachability scan <app dir>
+```
+
+The app directory needs a `uv.lock`, a `poetry.lock` or a `requirements.txt` with pinned versions. Add `--format json` for the full result, or `--all` to list every finding in the text output.
+
+## Files of this run
+
+These files are on the author's machine, not in this repository.
+
+- Text output: `~/reachability-research/s4b2-2026-12-15/g3-text.txt`, sha256 `b987fe95906a433959302304d80f6bd5e1c93c6e57ea07d4ea8892cbea90f382`.
+- JSON output of the same command with `--format json`: `g3-json.json` in that folder, sha256 `fb7c43b3623f98cb23ea8e90dba934fbb4ecd2da5ee526fb644bf17535c32597`.
+- The commands: `g3-commands.txt` in that folder.
+
+## The recording
+
+`demo.tape` in the repository root records the same command with [vhs](https://github.com/charmbracelet/vhs). The tape was written from the vhs README and has not been run: vhs was not installed where this was written. Raghav records the GIF.

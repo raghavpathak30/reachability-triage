@@ -1,0 +1,469 @@
+[
+  {
+    "id": "GHSA-254f-3936-288h",
+    "package": "Pillow",
+    "affected_version": "12.3.0",
+    "fixed_version": "13.0.0",
+    "fix_commits": [
+      "https://github.com/python-pillow/Pillow/commit/94cb11c44ff7345414da17ebfea1598a529ad9cd"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "PIL.PdfParser:PdfParser.get_value",
+      "PIL.PdfParser:PdfParser.read_indirect"
+    ],
+    "evidence": "PdfParser.get_value (src/PIL/PdfParser.py:837) has a depth guard 'if max_nesting == 0' (:844), but its default max_nesting is -1 (:842) and each recursion passes max_nesting - 1 (:866, :904, :933), so the guard never fires and deep nesting recurses without limit. PdfParser.read_indirect (:1070) also defaulted to -1. The fix sets both defaults to 900 (94cb11c, :842 and :1070). The advisory also names linearize_page_tree (:1087); the fix does not change it, and it reaches the recursion through read_indirect, so it is not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-2f54-p244-32q6",
+    "package": "open-webui",
+    "affected_version": "0.10.2",
+    "fixed_version": "0.11.0",
+    "fix_commits": [
+      "https://github.com/open-webui/open-webui/commit/3ab2026262ef6f09810e4d235c5f9a9cb903e595"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "open_webui.tools.knowledge_fs:build_matcher"
+    ],
+    "evidence": "build_matcher (backend/open_webui/tools/knowledge_fs.py:54) compiles a user-chosen pattern with the backtracking re engine (:63) and returns a matcher that runs it on every line with no time limit (:66). The fix switches to the regex module with a per-call timeout budget inside the same function (3ab2026, :92-114) and wraps kb_exec in that budget. The returned lambda does the matching; it has no usable name, so the function that builds it is labelled. Callers such as _kb_grep (:658, call at :683) are not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-33xw-247w-6hmc",
+    "package": "bentoml",
+    "affected_version": "1.4.2",
+    "fixed_version": "1.4.3",
+    "fix_commits": [
+      "https://github.com/bentoml/BentoML/commit/b35f4f4fcc53a8c3fe8ed9c18a013fe0a728e194"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "_bentoml_impl.server.app:ServiceAppFactory.api_endpoint"
+    ],
+    "evidence": "ServiceAppFactory.api_endpoint (src/_bentoml_impl/server/app.py:638) picked the deserializer from the client's Content-Type header (:647-653), so application/vnd.bentoml+pickle sent the request body to PickleSerde.deserialize_value, which calls pickle.loads (src/_bentoml_impl/serde.py:255-257). The fix rejects that media type on the main server in api_endpoint (b35f4f4, app.py:644-650). PickleSerde.deserialize_value is the sink the advisory quotes; it is unchanged and, like other unchanged sinks in this dataset, is not labelled. The create_instance change (:298) only makes the internal proxy send JSON so it keeps working after the fix.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-379c-qx7v-6h59",
+    "package": "datasets",
+    "affected_version": "5.0.0",
+    "fixed_version": "5.0.1",
+    "fix_commits": [
+      "https://github.com/huggingface/datasets/commit/f989ef9b4cc6c0039a7a82458eebca49e2b58b4b"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "datasets.packaged_modules.folder_based_builder.folder_based_builder:FolderBasedBuilder._generate_examples.<locals>.set_feature"
+    ],
+    "evidence": "set_feature is defined inside FolderBasedBuilder._generate_examples (src/datasets/packaged_modules/folder_based_builder/folder_based_builder.py:374, set_feature at :393). It joined the metadata directory with the file_name value from the dataset's metadata (:404-405) without checking it, so '../' or an absolute path read any local file into the dataset. The fix rejects URL schemes, absolute paths and '..' there (f989ef9, :404-433). Named by __qualname__ because it is nested. Subclasses such as ImageFolder and AudioFolder inherit _generate_examples and are not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-48g7-3x6r-xfhp",
+    "package": "keras",
+    "affected_version": "3.8.0",
+    "fixed_version": "3.9.0",
+    "fix_commits": [
+      "https://github.com/keras-team/keras/commit/e67ac8ffd0c883bec68eb65bb52340c7f9d3a903"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "keras.src.saving.serialization_lib:_retrieve_class_or_fn",
+      "keras.src.models.functional:functional_from_config.<locals>.process_layer"
+    ],
+    "evidence": "_retrieve_class_or_fn (keras/src/saving/serialization_lib.py:744) imported whatever module a model's config.json named and returned any attribute of it (:786-801), so a crafted .keras archive could load and call arbitrary functions even with safe_mode=True. The fix only imports modules under keras.src (e67ac8f, :786). functional_from_config (keras/src/models/functional.py:461) accepted any deserialised object as a layer; the fix adds a type check in its nested process_layer (:527-531), named by its Python __qualname__ (nested functions keep <locals>; corrected on 14 Dec 2026, before the freeze). The v3.8.0 tag still has the unrestricted import at :787. deserialize_keras_object (:399), the public caller, is unchanged and is not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-4h8q-hh2j-755w",
+    "package": "blender-mcp",
+    "affected_version": "1.6.4",
+    "fixed_version": "1.6.5",
+    "fix_commits": [
+      "https://github.com/ahujasid/blender-mcp/commit/30a3308446cd8f81a9446e5a2ed657c0d8d86072"
+    ],
+    "category": "no_python_symbol",
+    "true_symbols": [],
+    "evidence": "The vulnerable code is BlenderMCPServer.download_polyhaven_asset in addon.py (:555), which joined temp_dir with include paths taken from the Poly Haven API response (:824); the fix rejects absolute and '..' paths there (30a3308, addon.py:824-838). But addon.py is the Blender add-on that users install into Blender from the repository; it is not in the PyPI wheel. The blender_mcp 1.6.4 wheel contains only blender_mcp/__init__.py, config.py, server.py, telemetry.py and telemetry_decorator.py. So no module importable from the affected dist holds the bug. Labelled no_python_symbol because the dist has no Python symbol for it, although the fix itself is Python code outside the dist.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-4mvj-m6j5-pmf7",
+    "package": "unstructured",
+    "affected_version": "0.23.1",
+    "fixed_version": "0.24.0",
+    "fix_commits": [
+      "https://github.com/Unstructured-IO/unstructured/commit/445c95735c4045057f51f399bc04c657751923bd"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "unstructured.partition.auto:file_and_type_from_url",
+      "unstructured.partition.html.partition:HtmlPartitionerOptions.html_text",
+      "unstructured.partition.md:partition_md"
+    ],
+    "evidence": "Each of these fetches a caller-given URL with requests.get and no host check: file_and_type_from_url (unstructured/partition/auto.py:303, fetch at :310), the html_text cached property of HtmlPartitionerOptions (html/partition.py:149, fetch at :161) and partition_md (md.py:48, fetch at :97). The fix replaces all three calls with the new safe_get, which validates the host (445c957). partition() and partition_html() reach these and are not labelled. html_text is a property, so callers reach it by attribute read, not by a call.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-69f9-5gxw-wvc2",
+    "package": "aiohttp",
+    "affected_version": "3.13.2",
+    "fixed_version": "3.13.3",
+    "fix_commits": [
+      "https://github.com/aio-libs/aiohttp/commit/32677f2adfd907420c078dda6b79225c6f4ebce0"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "aiohttp.http_parser:_is_supported_upgrade",
+      "aiohttp.http_parser:HttpParser.parse_headers",
+      "aiohttp.http_parser:HttpRequestParser._is_chunked_te"
+    ],
+    "evidence": "In the pure-Python parser, _is_supported_upgrade (aiohttp/http_parser.py:239), HttpParser.parse_headers (:505, Content-Encoding check at :552) and HttpRequestParser._is_chunked_te (:672) lower-cased header values before comparing them, and str.lower() maps some non-ASCII characters to ASCII, so a smuggled value could match 'chunked' or 'websocket'. The fix checks isascii() first in all three (32677f2). The same commit changes the C parser in _http_parser.pyx; that is compiled code with no Python symbol, and the advisory says only the pure-Python parser (AIOHTTP_NO_EXTENSIONS or no C extensions) is affected.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-7r7x-gjvr-448g",
+    "package": "open-webui",
+    "affected_version": "0.9.6",
+    "fixed_version": "0.10.0",
+    "fix_commits": [
+      "https://github.com/open-webui/open-webui/commit/b7626f05fb92b24ab923ad81a037071ebd5623d1"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "open_webui.routers.files:process_uploaded_file"
+    ],
+    "evidence": "Before the fix, process_uploaded_file (backend/open_webui/routers/files.py:108) linked the upload to the client-supplied metadata.knowledge_id by calling Knowledges.add_file_to_knowledge_by_id at :181 with no write-access check. The fix adds the owner/admin/write gate in the same function (files.py:181-213 after b7626f0). The sink add_file_to_knowledge_by_id is unchanged and is not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-7w6r-748w-mh52",
+    "package": "pgadmin4",
+    "affected_version": "6.21",
+    "fixed_version": "7.0",
+    "fix_commits": [
+      "https://github.com/pgadmin-org/pgadmin4/commit/fa29ba91632634d961f937ce3ed2c3b5a9d78f59"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "pgadmin.authenticate:login"
+    ],
+    "evidence": "login (web/pgadmin/authenticate/__init__.py:81 in the fix's parent) ran the whole authentication flow without serialisation, so simultaneous LDAP logins could attach one user to another's session. The fix moves the body into _login and wraps it in a process-wide lock (fa29ba9, __init__.py:39-50 and :100-107). Medium: the fix only serialises login; the shared state that races lives in the auth sources it calls, which the diff does not touch. Module path: the 6.21 wheel ships pgadmin4/pgadmin/... with no pgadmin4/__init__.py, and the code imports top-level `config`, so the import root is site-packages/pgadmin4/ and the module is pgadmin.authenticate.",
+    "confidence": "medium",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-8jhr-wpcm-hh4h",
+    "package": "label-studio",
+    "affected_version": "1.17.0",
+    "fixed_version": "1.18.0",
+    "fix_commits": [
+      "https://github.com/HumanSignal/label-studio/commit/97db9e7b16783e1f6052eb432a6f014f80ef268d"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "label_studio.projects.views:upload_example_using_config"
+    ],
+    "evidence": "upload_example_using_config (label_studio/projects/views.py:40) builds sample task data from the posted label_config and returns it as an HttpResponse with the default text/html content type (:57), so script in the config is reflected into the page. The fix deletes the view and its route upload-example/ (97db9e7, views.py and projects/urls.py). playground_replacements (:31) is a helper it calls and is not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-94p4-4cq8-9g67",
+    "package": "GitPython",
+    "affected_version": "3.1.54",
+    "fixed_version": "3.1.55",
+    "fix_commits": [
+      "https://github.com/gitpython-developers/GitPython/commit/863417457a0633db7ea5aed4fd01e0b291a41162",
+      "https://github.com/gitpython-developers/GitPython/commit/8ac5a30519b6f4af85398b9b9d7064ff4d452da2"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "git.remote:Remote.create",
+      "git.objects.submodule.base:Submodule.add"
+    ],
+    "evidence": "Remote.create (git/remote.py:785) passes the caller's URL through Git.polish_url with variable expansion on (:811), so ${SECRET} in a URL is expanded and written to .git/config. Submodule.add (git/objects/submodule/base.py:442) does the same (:611). The fix passes expand_vars=False in both places (8634174). 8ac5a30 is the earlier fix for GHSA-rwj8-pgh3-r573: it added the expand_vars parameter to Git.polish_url and guarded only Repo.clone_from; it is linked as the root-cause reference and its symbols are not labelled here. Repo.create_remote and the Remote.add alias only call Remote.create and are not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-996q-pr4m-cvgq",
+    "package": "pypdf",
+    "affected_version": "6.7.0",
+    "fixed_version": "6.7.1",
+    "fix_commits": [
+      "https://github.com/py-pdf/pypdf/commit/bd2f6d052fe5941e85e37082c2a43453d48d1295"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "pypdf.generic._data_structures:TreeObject.children"
+    ],
+    "evidence": "TreeObject.children (pypdf/generic/_data_structures.py:691) follows /Next links until it reaches /Last, with no cycle check, so a cyclic outline loops forever. The fix adds a visited set and stops on a repeat (bd2f6d0, :693-708). TreeObject.__iter__ only calls children() and is not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-fjr4-x663-mwxc",
+    "package": "GitPython",
+    "affected_version": "3.1.53",
+    "fixed_version": "3.1.54",
+    "fix_commits": [
+      "https://github.com/gitpython-developers/GitPython/commit/1d51b891d7f236044a6aa17498ec682b63dad6e6"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "git.diff:Diffable.diff",
+      "git.index.base:IndexFile.diff"
+    ],
+    "evidence": "Diffable.diff (git/diff.py:188) passes caller kwargs and the 'other' ref to git diff / diff-tree with no unsafe-option check, so output='...' or other='--output=...' writes to any path. IndexFile.diff (git/index/base.py:1483) overrides it with the same gap. The fix adds Git.check_unsafe_options to both (1d51b89, diff.py:238-242 and base.py:1509-1513). Commit, Tree and Submodule inherit Diffable.diff and are not labelled separately.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-fr3h-cpq2-9496",
+    "package": "mail-parser",
+    "affected_version": "4.5.0",
+    "fixed_version": "4.6.0",
+    "fix_commits": [
+      "https://github.com/SpamScope/mail-parser/commit/3d6cb7a51f2ad7ea57e529121dbd5d56f29fefe8",
+      "https://github.com/SpamScope/mail-parser/commit/b0a2e968815f3ed9e129efb0f5f7e935a9dacd1d"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "mailparser.utils:write_attachments",
+      "mailparser.utils:write_sample"
+    ],
+    "evidence": "write_sample (src/mailparser/utils.py:793) joins the output directory with an attachment filename taken from the email and writes there, with no basename or containment check. write_attachments (:783) passes each attachment's raw filename to it. The fix sanitises the name in both and checks that the resolved path stays inside the directory (3d6cb7a, utils.py:784-797 and :856-869). MailParser.write_attachments (core.py:571) only forwards to utils.write_attachments and is not labelled. b0a2e96 is an earlier commit on the same branch with part of the same change.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-h47f-gmjp-m7rr",
+    "package": "compliance-trestle",
+    "affected_version": "4.0.3",
+    "fixed_version": "4.1.0",
+    "fix_commits": [
+      "https://github.com/oscal-compass/compliance-trestle/commit/d107cd16efe8eb15d46be3c1d97f1ec73d32447c"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "trestle.core.remote.security:URLSecurityValidator.validate_url",
+      "trestle.core.remote.security:URLSecurityValidator._check_blocked_networks",
+      "trestle.core.remote.security:URLSecurityValidator._block_private_ip",
+      "trestle.core.remote.security:URLSecurityValidator._check_metadata_endpoints"
+    ],
+    "evidence": "validate_url (trestle/core/remote/security.py:97) checks resolved addresses without converting IPv4-mapped IPv6 to IPv4; the fix adds _canonicalize_ip there (d107cd1, :124-125). _check_blocked_networks (:179) and _block_private_ip (:196) compare against IPv4 ranges that a mapped IPv6 address never matches, and ALWAYS_BLOCKED_NETWORKS (:52, a constant, not a symbol) lacked 0.0.0.0/8; the fix adds both ranges and a version-matched check. _check_metadata_endpoints (:142) compared the raw hostname, so [::ffff:169.254.169.254] passed; the fix canonicalises it. _warn_private_ip only logs and is not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-jr27-m4p2-rc6r",
+    "package": "pyasn1",
+    "affected_version": "0.6.2",
+    "fixed_version": "0.6.3",
+    "fix_commits": [
+      "https://github.com/pyasn1/pyasn1/commit/5a49bd1fe93b5b866a1210f6bf0a3924f21572c8",
+      "https://github.com/pyasn1/pyasn1/commit/25ad481c19fdb006e20485ef3fc2e5b3eff30ef0"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "pyasn1.codec.ber.decoder:SingleItemDecoder.__call__"
+    ],
+    "evidence": "SingleItemDecoder.__call__ (pyasn1/codec/ber/decoder.py:1566) is the decoder entry that every nested component recurses back into, and it had no depth limit. The fix adds a _nestingLevel counter and MAX_NESTING_DEPTH = 100 there (5a49bd1, :39 and :1572-1579). The advisory also names the payload decoders' valueDecoder / indefLenValueDecoder / _decodeComponentsSchemaless as recursion sites; they are unchanged and only call back into __call__, so they are not labelled. The two commits carry the same change on two branches.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-jr96-gvgh-j3r4",
+    "package": "pypdf",
+    "affected_version": "6.21.1",
+    "fixed_version": "6.21.2",
+    "fix_commits": [
+      "https://github.com/py-pdf/pypdf/commit/68a0e5046cc9e14a6c24a21a713f3c7fbde18b4b"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "pypdf._reader:PdfReader.get_object",
+      "pypdf._reader:PdfReader._read_standard_xref_table"
+    ],
+    "evidence": "PdfReader.get_object (pypdf/_reader.py:542) treated a cached None as a cache miss (:550), so a repeated broken object was looked up again and the whole file was re-read for the recovery search each time (:575-581). _read_standard_xref_table (:1062) re-read the whole stream for every malformed entry even when the recovery cache already existed (:1123-1131). The fix checks resolved_objects for the key and reads the stream only when the cache is first built (68a0e50, :548-557 and :1124-1125). The new helper get_stream_data and the _doc_common.py rename are not security changes and are not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-v92g-xgxw-vvmm",
+    "package": "Mako",
+    "affected_version": "1.3.10",
+    "fixed_version": "1.3.11",
+    "fix_commits": [
+      "https://github.com/sqlalchemy/mako/commit/e05ac61989a7fb9dd7dcde6cfd72dc48328719a3"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "mako.template:Template.__init__"
+    ],
+    "evidence": "Template.__init__ (mako/template.py:220) strips only one leading '/' before its '..' traversal check (:262-266), so '//../x' normalises to '/x' and passes. The fix strips all leading slashes (e05ac61, :262). TemplateLookup.get_template (mako/lookup.py:229) is the entry that strips all slashes and finds the file (:244); it is unchanged and is not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-v9w6-9hq9-33ch",
+    "package": "lightrag-hku",
+    "affected_version": "1.3.9",
+    "fixed_version": "1.4.0",
+    "fix_commits": [
+      "https://github.com/HKUDS/LightRAG/commit/60777d535b719631680bcf5d0969bdef79ca4eaf"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "lightrag.api.routers.document_routes:create_document_routes.<locals>.upload_to_input_dir"
+    ],
+    "evidence": "upload_to_input_dir is the upload route handler defined inside create_document_routes (lightrag/api/routers/document_routes.py:967, enclosing function at :937). It joined input_dir with the client's file.filename (:986-1000), so '../' in the name wrote outside the directory. The fix adds sanitize_filename and uses the cleaned name (60777d5). The advisory's range says fixed in 1.3.8 and its text says 'up to 1.3.8', but 1.3.8 (uploaded 2025-06-05) and 1.3.9 (2025-06-24) both predate the fix commit (2025-06-27), and the v1.3.9 tag has no sanitize_filename; v1.4.0 is the first tag with it. So the labelled versions are 1.3.9 affected and 1.4.0 fixed, not the advisory's.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-ww28-4m4v-cq4j",
+    "package": "backend.ai",
+    "affected_version": "25.15.5",
+    "fixed_version": "25.15.6",
+    "fix_commits": [
+      "https://github.com/lablup/backend.ai/commit/37fc8f70f9bad2dd01fe2e288f9006e96f9914ed",
+      "https://github.com/lablup/backend.ai/commit/b6d3ddd9e285a7ce59722a37585b9298681eb82f",
+      "https://github.com/lablup/backend.ai/commit/d7704f506e319acff205d91bfca6e2ca92939983"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "ai.backend.manager.services.auth.service:AuthService.signup"
+    ],
+    "evidence": "AuthService.signup (src/ai/backend/manager/services/auth/service.py:181) created new accounts with status ACTIVE (:229), so a self-registered user could use the system at once. The fix sets the default to INACTIVE (37fc8f7, :229); the three commits are the same one-line change on main and two release branches. Medium, because of the package name: on PyPI the dist named backend.ai is an old meta-package whose last release is 22.3.0, with no 25.x versions. The code at these versions ships in the backend.ai-manager dist (25.15.5 is its last affected release), so the module path is from that wheel.",
+    "confidence": "medium",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-x696-vm39-cp64",
+    "package": "picklescan",
+    "affected_version": "0.0.28",
+    "fixed_version": "0.0.29",
+    "fix_commits": [
+      "https://github.com/mmaitre314/picklescan/commit/aecd11be98702caa9ba9b12189d91ad596a36114"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "picklescan.scanner:_build_scan_result_from_raw_globals"
+    ],
+    "evidence": "The flaw is a missed detection: profile.Profile.run was not in the module-level deny list _unsafe_globals (src/picklescan/scanner.py:100), and the fix only adds entries to that dict (aecd11b, :137-162). _build_scan_result_from_raw_globals (:307) is the function that decides safety by looking each global up in _unsafe_globals (:317), so it holds the wrong decision. Medium: the fix changes data, not code, so the symbol is inferred from where the data is used. The public entry points (scan_pickle_bytes :335, scan_file_path :520 and others) all lead there and are not labelled.",
+    "confidence": "medium",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-x8c6-gj59-6rx8",
+    "package": "libp2p",
+    "affected_version": "0.2.2",
+    "fixed_version": "0.2.3",
+    "fix_commits": [
+      "https://github.com/libp2p/py-libp2p/commit/e150d3153af30530ce61d751bc166e099f1ead7a"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "libp2p.crypto.rsa:RSAPublicKey.__init__",
+      "libp2p.crypto.rsa:RSAPublicKey.from_bytes"
+    ],
+    "evidence": "RSAPublicKey.from_bytes (libp2p/crypto/rsa.py:28) and RSAPublicKey.__init__ (:21) accepted an RSA key of any size, so a peer could send a huge key and make verification very slow. The fix adds validate_rsa_key_size (max 4096 bits) and calls it in both (e150d31, :41 and :50 after the fix). The same commit also adds the check to RSAPrivateKey.__init__ and RSAPrivateKey.new; those handle local keys, not keys from a peer, so they are not labelled.",
+    "confidence": "medium",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-x8q7-6c7m-52gw",
+    "package": "nltk",
+    "affected_version": "3.10.3",
+    "fixed_version": "3.10.4",
+    "fix_commits": [
+      "https://github.com/nltk/nltk/commit/b36212795a522d2b7b176cf0e0d9d8da489ba6e6"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "nltk.internals:java"
+    ],
+    "evidence": "java (nltk/internals.py:282) appends the caller's cmd list to the Java command after the validated options and classpath, without checking that its first token is a main class, so -jar or an @argfile in cmd runs an arbitrary JAR. The fix rejects a leading launcher switch and any @argfile token in cmd (b362127, internals.py:343-372). Callers such as StanfordSegmenter reach it through java() and are not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-xch3-2f9x-wh9f",
+    "package": "mlflow",
+    "affected_version": "3.7.0",
+    "fixed_version": "3.8.0rc0",
+    "fix_commits": [
+      "https://github.com/mlflow/mlflow/commit/8b8792a7034fb33a14b0b31cabcaa9b912d3485f"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "mlflow.sagemaker:push_image_to_ecr"
+    ],
+    "evidence": "push_image_to_ecr (mlflow/sagemaker/__init__.py:118) builds a shell string with the caller's image name and runs it with os.system at :167. The fix replaces it with subprocess calls that take argument lists (8b8792a, :144-171). The advisory text says 'before v3.7.0', but the v3.7.0 tag still has os.system(cmd) at :167, so 3.7.0 is affected, matching the advisory's range (fixed 3.8.0rc0). The Popen rename in run_local in the same commit is not a security change and is not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  }
+]

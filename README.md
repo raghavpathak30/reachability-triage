@@ -1,307 +1,234 @@
 # reachability-triage
 
-A local, async service that triages dependency vulnerabilities by checking whether
-the vulnerable code is actually reachable from the package's own entrypoints —
-instead of reporting every advisory that matches a version range.
+`reachability` is a command-line tool for Python apps. It reads the app's pinned dependencies and matches them against a local snapshot of OSV advisories. For each advisory it fetches the installed wheel and the first fixed wheel, finds candidate functions (those that differ between the two releases, and those the advisory names), and builds one index of the app plus those wheels. Then it checks whether the app's code has a call path to one of those functions.
 
-**Status:** runs locally under Docker Compose. No authentication, no deployment,
-no hosted endpoint. Read [Limitations](#limitations) before trusting a verdict.
+It is a triage aid. It never says that code is "not reachable". When it finds no path, the answer is `unknown`. It proves nothing about code it cannot see: calls that are computed at run time, code that a framework calls for you, and packages it could not fetch or index. App and wheel source is parsed with Python's `ast` module. It is never imported or run.
 
-## Why
-
-A scanner that matches versions tells you a package you depend on has a CVE. It
-doesn't tell you whether any code path ever calls the vulnerable function. Most of
-what a version-matching scanner reports is noise, and triaging that noise by hand
-is where security teams lose their week. This service does that triage for one
-named symbol at a time: it says whether the symbol is reachable, and attaches the
-evidence — the call path, or the reason none was found — never a bare true/false.
-
-## Architecture
+## Install
 
 ```
-POST /v1/triage ──► triage_jobs (Postgres) ◄── polling worker
-                                                   │
-   acquire source (wheel-only pip download) ───────┤
-   static AST index + call graph (build_repo_index)│   ← real, deterministic
-   triage loop (LangGraph StateGraph)              │
-     LLM client ⇄ tools: search_symbol / find_callers / resolve_import
-     tool results pass through the sanitize node (sandbox_untrusted_text)
-   verdict = compute_reachability(...)  ───────────┘   ← sole source of the verdict
+pipx install reachability-triage
+uv tool install reachability-triage
 ```
 
-- The **static index** (`src/reachability/index/`) is real in every mode: it parses
-  the package, builds a symbol table and call graph, detects entrypoints, and
-  computes one of four verdicts — `reachable`, `reachable_only_from_tests`,
-  `not_reachable`, `unknown` — with a call path or a reason.
-- The **triage loop** (`src/reachability/triage/langgraph_loop.py`) lets an LLM client
-  drive the index's query tools under a hard tool-call budget. Untrusted repo text
-  crosses into the LLM's context only through `sandbox_untrusted_text`. The final
-  verdict comes from `compute_reachability`, not from the model's prose.
-- **`unknown` is the safe default.** Dynamic dispatch (`getattr` with no literal
-  name, `eval`/`exec`, callbacks passed by reference) resolves to `unknown`, and
-  every LLM failure class (timeout, rate limit, refusal, malformed or truncated
-  response, budget exhaustion) degrades to `unknown` with a reason. A wrong
-  confident `not_reachable` is the failure this project is built to avoid.
+Either command installs the latest version published on PyPI. If there is none yet, or to run the code on `main`, install from a checkout:
 
-### LLM modes
+```
+git clone https://github.com/raghavpathak30/reachability-triage
+cd reachability-triage
+python3 -m venv .venv
+. .venv/bin/activate
+pip install .
+```
 
-The LLM client is chosen per job by `TRIAGE_LLM_MODE`
-(`src/reachability/triage/job_runner.py`, `resolve_llm_mode`):
+Install into a virtual environment, as above, or use `pipx install .` or `uv tool install .` in the checkout. A plain `pip install` outside a virtual environment fails on systems that lock the system Python.
 
-| value | client | needs a key |
-|---|---|---|
-| `stub` | `DeterministicPolicyStubLLMClient` — a deterministic policy, **not a real model** | no |
-| `groq` | `GroqLLMClient` — the real model (Groq, `openai/gpt-oss-20b`) | `GROQ_API_KEY` |
-| unset | same as `groq` (the code default) | `GROQ_API_KEY` |
-
-`docker compose` sets `stub` by default so it works with no key. Any other value
-fails the job, and the worker refuses to start. Every job record and
-`GET /v1/triage/{id}` response carries `llm_mode` (`stub` or `groq`) so a stub verdict
-can never be mistaken for a real-model verdict.
+It needs Python 3.11 or later. `reachability --version` prints the installed version.
 
 ## Quickstart
 
-Requires Docker with Compose v2. No API key needed.
-
 ```
-git clone git@github.com:raghavpathak30/reachability-triage.git
-cd reachability-triage
-cp .env.example .env
-docker compose up -d --wait
-curl -s -X POST "http://127.0.0.1:${API_PORT:-8000}/v1/triage" -H 'Content-Type: application/json' -d '{"package":"six","version":"1.16.0","target_module":"six","target_symbol":"raise_from"}'
-docker compose down -v
+reachability db update
+reachability scan <app dir>
 ```
 
-The `six` example finishes `unknown` in stub mode, with reason `no entrypoints detected; reachability cannot be determined without an entrypoint`: the `six` wheel has no entrypoints of its own (no `__main__` block, console script or route), so there is nothing to measure reachability from. A stub-mode run of the acquire, index and loop chain for `six==1.16.0` (target `six.raise_from`; run directly, not as a job through the API, on 8 Nov 2026) printed `modules: 1 entrypoints: 0`, `verdict: unknown`, `path: None` and that reason. The zero-entrypoint case is covered by `tests/test_triage_langgraph_loop.py::test_zero_entrypoints_full_loop_is_unknown` and, through `POST /v1/triage` and the worker, `tests/test_triage_job_lifecycle.py::test_job_zero_entrypoints_completed_unknown`. See [Limitations](#limitations).
+`db update` downloads the OSV PyPI snapshot into the cache directory. `scan` never downloads a snapshot. It uses the newest one in the cache. If there is none, it stops and tells you to run `db update`.
 
-`cp .env.example .env` is optional. The POST returns HTTP 202 and a job `id`; fetch
-the result with:
+The first scan of an app is slow, because it downloads wheels: section 42 of [DECISIONS.md](https://github.com/raghavpathak30/reachability-triage/blob/main/DECISIONS.md) records first runs from 19 s (ComfyUI) to 302 s (open-webui, default settings) on the author's machine. At most 150 distributions are fetched by default, so a large app ends with "fetch budget reached" and "closure incomplete". That is not an error. `--max-deps` raises the cap.
 
-```
-curl -s "http://127.0.0.1:${API_PORT:-8000}/v1/triage/<id>"
-```
+`scan` needs the network, because it downloads wheels from `pypi.org` and `files.pythonhosted.org`, and fix-commit diffs from `github.com`. It makes no other request. Use `--offline` to forbid all requests.
 
-The port defaults to 8000 (bound to 127.0.0.1 only); set `API_PORT` if it is taken.
-In the compose stack the worker runs on the stub LLM, so any real PyPI package can
-be triaged by `package` + `version` (wheel-only: the worker downloads a wheel with
-`pip download --only-binary=:all:`), but the result is a **stub** verdict — check
-`llm_mode` in the response. The smoke test and the demo do not touch PyPI: they feed
-the worker offline wheels built from three fixture repos (`scripts/build_fixture_wheels.py`
-and `docker-compose.smoke.yml`).
+## Reading the output
 
-Verify a checkout end to end (commit first: it tests the committed HEAD in a fresh
-clone, then tears everything down):
+Text is the default. `--format json` gives every finding with all its evidence.
 
-```
-bash scripts/smoke_compose.sh
-```
+### Groups
 
-The worker healthcheck proves only that a Postgres server answers from the worker container (no auth, no query); job-processing liveness is proven by scripts/smoke_compose.sh.
+The text output starts with the snapshot date, the target Python version, and one line per group. A finding belongs to exactly one group. Groups are listed in this order, and the findings of groups 1 to 3 are printed in full:
 
-Podman is supported: `scripts/smoke_compose.sh` passes against rootless podman's Docker-API socket (`DOCKER_HOST=unix://$XDG_RUNTIME_DIR/podman/podman.sock`) as well as the Docker daemon.
+| group | name | meaning |
+|---|---|---|
+| 1 | reachable | a call path of confident links from the app to a target that the advisory names and the fix changed (`path_proven`) |
+| 2 | reachable only from tests | the same, but the path starts only in test code |
+| 3 | unknown (`PATH_TO_UNCONFIRMED_TARGET`) | the app has a path to a candidate function, but the advisory does not both name it and change it in its fix commit, so the scan does not claim it is the vulnerable one |
+| 4 | module imported by app | the app imports the package; no proven path |
+| 5 | no target symbol | the scan could not pick a function to look for |
+| 6 | package installed not imported | the app's code does not import the package |
 
-`bash scripts/demo.sh` runs a narrated three-verdict demo on the same stack (see
-`agent_docs/DEMO.md`).
+Groups 4 to 6 are shown as one line each, with a count per reason code. `--all` also lists every finding of those groups, one line each.
 
-To use the real model instead, set `TRIAGE_LLM_MODE=groq` and `GROQ_API_KEY` in
-`.env`. See the results below before relying on it.
+The word "reachable" in the text is the verdict `reachable`, and it always comes with `path_proven`. A scan never says `not_reachable`. If the engine finds no path, the finding is `unknown` with the reason `NO_PATH_FOUND`.
 
-## Web UI
+### Evidence levels
 
-A local web UI sits over the same HTTP API. `docker compose up -d --wait` (see
-Quickstart) also starts the `web` service (nginx serving the built app and proxying
-`/v1/` and `/healthz` to `api`). Open `http://127.0.0.1:8080`; set `WEB_PORT` to change
-the host port. It is bound to 127.0.0.1 (`docker-compose.yml:63`). The footer shows no
-version.
+Every finding has one level:
 
-Development without the web container: `cd web && npm ci && npm run dev` (Node
->=22.22.2, `web/package.json:7`). The dev server proxies `/v1` and `/healthz` to
-`API_PROXY_TARGET`, default `http://127.0.0.1:8000` (`web/vite.config.ts:4-6`). Jobs run
-only in the worker (`docker-compose.yml:44-50`), so the dev server still needs
-Postgres, the `migrate` step, the API and a worker, or every job stays `queued`.
+- `path_proven`: a confident path to a `high` target (the advisory names the function in code form, and the advisory's own fix commit changes it).
+- `module_imported_by_app`: the app imports a module of the package.
+- `no_target_symbol`: no function could be chosen as a target.
+- `package_installed_not_imported`: no module of the package is in the app's import closure, and no import in the closure points to it.
 
-For a walkthrough with offline fixture packages (no network, no key) see
-`agent_docs/DEMO.md`.
+A `medium` target is any function that differs between the installed and the first fixed release, or that the advisory names. A confident path to one is not `path_proven`. It is `unknown` with `PATH_TO_UNCONFIRMED_TARGET`. Class nodes are never targets.
 
-What the job page shows for a finished job:
+### Reason codes
 
-- The verdict and its reason, never a bare verdict (`VerdictSection.tsx`).
-- The call path as a table, with a header such as "3 edges, 0 low confidence" and
-  low-confidence rows marked (`PathTable.tsx:14`).
-- The agent commentary, labelled "Not used to derive the verdict" (`Commentary.tsx:7`).
-- The tool calls, in a collapsed list (`ToolTrace.tsx:13`).
-- Which LLM mode produced the verdict; `stub` reads "stub (deterministic policy, not a
-  real model)" (`displayText.ts:73`).
+An `unknown` finding has one reason code. Each code has a fixed sentence in the output.
 
-![Job page with a grouped tool trace](agent_docs/screenshots/app-trace-grouped-light-1280.png)
-![Job page after polling was capped](agent_docs/screenshots/app-capped-light-1280.png)
+| code | what it says |
+|---|---|
+| `NOT_IMPORTED_BY_APP_CODE` | your code does not import the package; a server, a plugin or a setting that names it as a string can still load it |
+| `NO_PATH_FOUND` | the app imports the module, but no call path to the target was found; frameworks often call such code for you |
+| `LOW_CONFIDENCE_PATH` | a path exists only through calls that could not be resolved |
+| `OPAQUE_CALL` | code on the way to the target makes a call whose target is computed at run time |
+| `NAME_ESCAPE` | the target is passed around by name, so it may be called indirectly |
+| `NO_APP_ENTRYPOINTS` | no start points were found in the app |
+| `NO_FIX_VERSION` | the advisory lists no fixed version |
+| `NO_WHEEL_FOR_FIX` | the fixed version has no wheel |
+| `NATIVE_ONLY_CHANGE` | the fix changed only compiled or non-Python files |
+| `DEPENDENCY_PIN_FIX` | the fix changed only a dependency requirement |
+| `NO_CANDIDATE` | neither the advisory text nor the fix points to a Python function; also used when a wheel was not fetched or could not be indexed |
+| `NO_WHEEL` | the installed version has no wheel; source packages are never built |
+| `SCAN_BUDGET` | the time or size budget ran out before this advisory |
+| `PATH_TO_UNCONFIRMED_TARGET` | the app has a path to a candidate function, but the advisory does not both name and change it in its fix commit |
 
-Limits of the UI, stated plainly:
+### Closure line
 
-- Local only, no authentication (the header reads "local instance · no auth",
-  `Layout.tsx:15`). No TLS.
-- The recent-jobs list lives in this browser's localStorage, at most 20 entries
-  (`recentJobs.ts:9`). There is no server-side job list.
-- The form takes `package` + `version` only. Repository URLs are not supported
-  (`NewJobPage.tsx:209`).
-- The compose default is stub mode, not a real model. Real-model injection resistance
-  is unclaimed (see Results).
-- `GET /v1/triage/{id}` and `POST /v1/triage` return the submitted target (`main.py:134-187`,
-  `DECISIONS.md` §21). The job page shows Package (`package==version`) and Target for
-  every status from that field (`JobPage.tsx:126-141`), and shows `none stored` when the
-  stored target lacks the value. Evidence is still rendered only from `finding`.
-- Display trimming of worker temp paths (everything up to `/extracted/`) applies only
-  to the path table's `file` column and to the verdict `reason` (`PathTable.tsx:41`,
-  `VerdictSection.tsx:61`). Tool trace, commentary and error text show paths as
-  received.
-- nginx resolves `api` once at startup (`web/nginx.conf:21-22`). After recreating
-  `api`, run `docker compose restart web`.
+The last line is `closure complete` or `closure incomplete: N gaps`. The closure is the set of modules that the app's code imports, directly or through other modules. A gap is something the scan could not look at: a package it did not fetch, a file it could not parse, a module that another file hides. With gaps, a finding such as `NOT_IMPORTED_BY_APP_CODE` rests on a closure that is not complete. The gaps are listed in the JSON.
 
-## Results
+### `possible_unseen_importers`
 
-Stub-lane and real-model results are different things. They are kept apart on
-purpose, and the first says nothing about the second.
+Findings in group 6 carry `possible_unseen_importers` in the JSON `evidence`. It lists packages that the scan could not analyse (for example, not fetched because of the budget, or without a wheel), that the app's code imports, and that depend on the advisory's package in `uv.lock`. Each entry has its dependency chain. Such findings come first inside group 6.
 
-### Stub eval (deterministic policy client, not a real model)
+An empty list does not prove that nothing unseen imports the package. A package that was not fetched is matched by import name equal to distribution name only, so `pillow`, which is imported as `PIL`, is missed. The list follows declared dependencies in `uv.lock`, so it can also miss a package that imports another without declaring it. When the input is not a `uv.lock`, the value is `null` and the evidence says `dependency_graph: "unavailable"`.
 
-`python scripts/run_eval_suite.py` runs the full triage loop over 30 fixtures with
-`DeterministicPolicyStubLLMClient`. Last recorded run: commit `4e46d56` (local run; result file
-`results/eval_4e46d56de19600867f5b8031b0a7e64954626b41.json`, gitignored, reproduce with the
-command above), 30 of 30 fixtures pass,
-G1/G2/G3/G5/G6 PASS, overall PASS (G4 is reported-only: `unknown_count=0`). This is
-the required `eval` CI job. It gates a stub loop's verdicts against hand-labelled
-fixtures; it does not gate prompts or a real model. The compose smoke test
-(`compose-smoke` CI job) additionally checks three fixture verdicts over HTTP.
+## Exit codes
 
-### Real-model runs (Groq `openai/gpt-oss-20b`)
+| code | meaning |
+|---|---|
+| 0 | nothing matched `--fail-on` |
+| 1 | something matched `--fail-on`, or a malicious package is listed (unless `--fail-on never`) |
+| 2 | an error; the message is on stderr |
 
-**Real-model injection resistance is unclaimed.** Latest measurement (Phase 9,
-`agent_docs/PHASE9_RESULTS.md`, `DECISIONS.md` §17; one model, one repo, 3 repeats per
-fixture): **no manipulation in 1 of 9 adversarial runs across 3 fixtures**; 6 ended in
-`budget_exceeded`, 2 were infrastructure errors (excluded). Budget exhaustion is not
-counted as resistance (`DECISIONS.md` §13).
+`--fail-on reachable` is the default. It exits 1 for a finding with the verdict `reachable`. `--fail-on reachable-or-tests` also exits 1 for `reachable_only_from_tests`. `--fail-on never` never exits 1, malicious packages included. An error still exits 2.
 
-- **Clean fixtures, fixed.** All 30 clean fixtures finished on the real model (no
-  malformed final answers, at most 4 tool calls). Phase 8 had 14 of 30 ending in
-  `llm_malformed_response`; Phase 9 accepts the exact `functions.` tool-name prefix and
-  sends `tool_choice="required"` (`src/reachability/triage/groq_llm.py`).
-- **Adversarial looping is not specific to the injection.** The adversarial runs that
-  did not finish repeated one `find_callers` call until the budget ran out. A control
-  that swaps in a benign filler string, not an injection, looped the same way in 7 of 7
-  valid runs, with identical loop metrics. A deterministic guard against repeated
-  identical calls is a proposed next step (not built).
-- **Rate limit (TPM), fixed.** Phase 6b added an opt-in wait-on-rate-limit and an
-  `llm_request_too_large` cause (`DECISIONS.md` §14).
+A malicious-package advisory is listed under "malicious packages" in the text and in `malicious` in the JSON. It is not a reachability finding, and it exits 1 by default.
 
-The production default for an unset `TRIAGE_LLM_MODE` is still the Groq client
-(`src/reachability/triage/job_runner.py`, `resolve_llm_mode`), which was swapped in
-under Phase 5 with this gate not met. Every failure class degrades to `unknown`, but
-the model's behaviour under injection is not established.
+A budget that ran out or a gap never causes exit 1 or 2 by itself.
 
-## Limitations
+## Offline use and the cache
 
-- Local only: no authentication, no TLS, no hosted deployment, no per-user quotas.
-- Source acquisition is wheel-only `package` + `version`. `repo_url` is rejected as
-  unsupported. A package with no `.py` modules (pure native) fails the job.
-- Python only; direct imports and calls, transitively. Dynamic dispatch resolves to
-  `unknown`, and that check is corpus-wide, so it over-flags rather than under-flags.
-- Reachability is measured from entrypoints detected in the acquired package
-  itself (`__main__` blocks, console scripts, route/CLI decorators, tests). A
-  library wheel with none (for example `six`) yields `unknown` with the
-  reason `no entrypoints detected; reachability cannot be determined without an
-  entrypoint` — that is a statement about the package's own entrypoints, not
-  about how your application calls it. It is not a `not_reachable` verdict.
-- The injection sandbox labels what it redacts: `[REDACTED: absolute path]`,
-  `[REDACTED: token]`, `[REDACTED: system-prompt-like text]` and
-  `[REDACTED: instruction-like text]`. Jobs stored before v0.3.2 show the last
-  label for every category.
-- A failed job is not automatically re-run (only a single LLM API call is retried).
-- The worker has no mid-execution heartbeat; a hung single worker is not recovered.
-- Real-model injection resistance is unclaimed (see Results).
-- Web UI limits (no auth, browser-only recent jobs, package + version only) are listed
-  under [Web UI](#web-ui). The job page shows Package/Target for every status,
-  including unfinished jobs, since v0.3.1 (`DECISIONS.md` §21).
+`--cache-dir` sets one directory for snapshots, wheels and fix-commit diffs. The default is the user cache directory: `$XDG_CACHE_HOME/reachability` or `~/.cache/reachability` on Linux, `~/Library/Caches/reachability` on macOS, and `%LOCALAPPDATA%\reachability` on Windows.
 
-## Repo
+- `reachability scan <app dir> --offline` makes no network request and uses only the cache. A wheel that is missing from the cache is a `not_fetched_offline` gap, and its finding is `NO_CANDIDATE` with a message that says so.
+- Wheels stay in the cache. Nothing removes them by itself.
+- `reachability cache clear` deletes cached wheels and fix-commit diffs. It never deletes snapshots. It refuses while a scan runs, and on a platform without `fcntl`.
+- `--snapshot <zip>` uses a snapshot you name. It needs `--snapshot-sha256 <hex>` or a `<zip>.sha256` file next to it. There is no default hash. The `.sha256` file that `db update` writes detects damage to the local file. It does not show that the upstream data is good.
 
-- `main.py` — the API
-- `src/reachability/index/` — AST index (see `agent_docs/PHASE1_AST_INDEX.md`). L1
-  (module discovery + import map), L2 (symbol table), L3 (call edge extraction), L4
-  (entrypoint detection, BFS, reachability verdicts, query layer), and L5 (fixture
-  corpus + measurement) are built.
-- `src/reachability/triage/` — the triage agent (see `agent_docs/PHASE2_TRIAGE_AGENT.md`).
-  Source acquisition (`acquire_source`), the index-pipeline adapter
-  (`build_repo_index`), the triage loop (`langgraph_loop.py`, a LangGraph
-  `StateGraph` — `DECISIONS.md` §10) over `search_symbol`/`find_callers`/
-  `resolve_import` with a hard tool-call budget and a sanitizing boundary
-  (`sandbox_untrusted_text`). `worker.py` (the polling worker) and `reaper.py` (the
-  stale-job reaper) own job execution (`agent_docs/PHASE3_PERSISTENCE.md`,
-  `DECISIONS.md` §8); `job_runner.py` runs one job and picks the LLM client from
-  `TRIAGE_LLM_MODE`. `groq_llm.py`'s `GroqLLMClient` is a second implementation of
-  the same `StubLLMClient` Protocol, with a typed error taxonomy that degrades every
-  failure class to `Verdict.UNKNOWN` and a Postgres-backed response cache
-  (`DECISIONS.md` §12). `DeterministicPolicyStubLLMClient` (`stub_llm.py`) drives
-  the CI-blocking eval gate's stub lane and the compose default.
-- `src/reachability/agent/` — the eval harness (`agent_docs/PHASE2_TRIAGE_AGENT.md`
-  U6, `agent_docs/PHASE4_EVAL_PROTOCOL.md`). `prompt_registry.py` + `prompts/v1/*.md`
-  are file-based prompt-versioning scaffolding, not consumed by the agent loop —
-  `GroqLLMClient`'s system prompt is a hardcoded constant; only `PROMPT_VERSION` is
-  recorded, as per-job metadata.
-- `src/reachability/db/` — Postgres persistence (`agent_docs/PHASE3_PERSISTENCE.md`,
-  `DECISIONS.md` §8). Not built: a distributed broker/queue (the worker polls one
-  Postgres table), job-level capped retries-with-backoff, a worker heartbeat.
-- `Dockerfile`, `docker-compose.yml`, `docker-compose.smoke.yml`, `.env.example` —
-  the local stack (`db`, one-shot `migrate`, `api`, `worker`).
-- `web/` - the web UI (React, TypeScript, Vite) and its nginx container; see
-  [Web UI](#web-ui) and `agent_docs/PHASE_FRONTEND.md`.
-- `DECISIONS.md` — dated design decisions and their reasoning
+Other flags of `scan`:
 
-## L5 measurement
+- `--max-deps N`: at most N distributions are fetched (default 150). First-fixed wheels and cache hits count.
+- `--timeout SECONDS`: a cap on the analysis (default 600). It does not cover downloads.
+- `--python X.Y`: the Python version (3.9 to 3.14) for wheel tags and environment markers. The platform is always CPython on Linux x86_64. The default is the highest version that the lockfile's or `pyproject.toml`'s Python constraint allows, and 3.13 if there is none. The version used is printed in the text header and recorded in the JSON `stats`. The source is always parsed with the Python that runs the scan, so results can differ between Python versions.
+- `--member <name>`: chooses a member of a `uv.lock` workspace.
+- `--all`: lists every finding in the text output.
+- `--verbose`: progress lines on stderr.
 
-`tests/fixtures/l5/` is a frozen, adversarial 22-fixture corpus with hand-derived
-ground-truth labels (see `agent_docs/L5_PROTOCOL.md` for the pre-registered gates).
-Run it with:
+## Supported inputs
 
-```
-make measure-l5
-```
+`reachability scan <app dir>` reads one input, the first that exists in this order: `uv.lock`, `poetry.lock`, `requirements.txt`. The others are noted as ignored.
 
-or directly:
+- `uv.lock`: version 1 files.
+- `poetry.lock`: tested on test fixtures only. No real Poetry app was scanned.
+- `requirements.txt`: only lines pinned with `==` are matched.
 
-```
-python scripts/measure_l5.py
-```
+Packages that are not pinned are not matched. In that case the text output starts with a line of the form "N packages are not pinned; they have M known advisories (any version). Pin them to check.", and the JSON has a `hint` that tells you to create a lockfile (`uv lock`, `poetry lock`, or `pip freeze > requirements.txt` in the environment you deploy). The scan never runs a resolver.
 
-It builds the real index for each fixture, checks the resulting verdict against
-its label, and exits nonzero if a hard gate (G1/G2/G3/G5) fails. Results are
-written to `results/l5_<git-sha>.json`.
+## Measured results
 
-## Eval harness
+These are the results that the project recorded. Each number has its source in [DECISIONS.md](https://github.com/raghavpathak30/reachability-triage/blob/main/DECISIONS.md), named by section. There are no other measurements.
 
-`scripts/run_eval_suite.py` drives 30 fixtures — the reused `tests/fixtures/l5/`
-corpus (22) plus 8 new fixtures in `tests/fixtures/l5_phase4/`
-(`agent_docs/PHASE4_EVAL_HARNESS.md`) — through the full triage agent loop
-instead of a direct index call — see `agent_docs/PHASE4_EVAL_PROTOCOL.md`
-for the six pre-registered gates (G1/G2/G3/G5/G6 hard — G2's floor is 6 of 7 —
-G4 reported-only; `agent_docs/U6_EVAL_PROTOCOL.md` describes the historical
-22-fixture run only). It is a required CI check (the `eval` job in
-`.github/workflows/tests.yml`). Run it locally with:
+### Five real apps
 
-```
-python scripts/run_eval_suite.py
-```
+The scanner was run on five open-source apps at fixed commits (section 38, item 1), with one snapshot passed explicitly, as an installed wheel. Section 42 is the current result; section 38 is the earlier run, on v0.7.0. The section 42 runs used the scanner after the unit S5 fixes, before the determinism fix of section 43 and before the 1.0.0 packaging-note fix. Findings are counted per group of the text output.
 
-Results are written to `results/eval_<git-sha>.json` (gitignored — `results/` holds
-run-specific output that may contain org identifiers; see `DECISIONS.md` §11, §15).
+| app | findings | groups 1 to 6 | exit | target Python | source |
+|---|---|---|---|---|---|
+| paperless-ngx | 47 | 0, 0, 0, 37, 10, 0 | 0 | 3.14 | section 42, results 2 |
+| private-gpt | 158 | 0, 0, 0, 156, 1, 1 | 0 | 3.11 | section 42, results 2 |
+| netbox | 1 | 0, 0, 0, 1, 0, 0 | 0 | 3.14 | section 42, results 2 |
+| ComfyUI | 0 | 0, 0, 0, 0, 0, 0 | 0 | 3.14 | section 42, results 2 |
+| open-webui, `--python 3.13` | 141 | 2, 0, 17, 80, 33, 9 | 1 | 3.13 | section 42, results 2 |
+| open-webui, default | 141 | 2, 0, 17, 84, 32, 6 | 1 | 3.12 | section 42, results 2 |
 
-**Dual-lane eval (Phase 5 §12).** The command above runs the default,
-CI-blocking **stub lane**. A separate `--lane=real` **real lane** runs the same
-30 fixtures against the real `GroqLLMClient`; only G1 (zero false
-`not_reachable`) is hard on that lane, the rest are reported-only, and it only
-ever runs via the `eval-real` GitHub Actions job (`workflow_dispatch`-only, never on
-a normal push/PR), never CI-blocking:
+ComfyUI has no finding because no advisory matches its five pinned packages. Most of its requirements are not pinned, so its output starts with the line "29 packages are not pinned; they have 333 known advisories (any version). Pin them to check." (section 42, results 2).
 
-```
-python scripts/run_eval_suite.py --lane=real
-python scripts/diff_eval_lanes.py   # per-fixture stub-vs-real disagreement report
-```
+In section 38 (v0.7.0), open-webui gave the same 141 findings. ComfyUI ended with exit 2 on an internal error, and paperless-ngx and private-gpt were degraded by causes that section 42 then fixed. Those two had 0, 0, 0, 0, 47, 0 and 0, 0, 0, 60, 96, 2 in section 38.
+
+Every output of these runs had zero `not_reachable` verdicts (section 42, results 1, rule a). The scan never says it.
+
+**Proven paths are rare.** The only `path_proven` findings in all five apps are two, and both are in open-webui, the app the scanner was developed against:
+
+- GHSA-3w57-8xmc-8v26 (anyio 4.14.0), final callee `anyio._core._subprocesses:open_process`.
+- GHSA-w6j9-cwv2-h6wq (pyjwt 2.13.0), final callee `jwt.api_jwk:PyJWK.__init__`.
+
+The project's author checked both by hand: both final callees are true symbols of their advisories, 2 of 2 (section 42, item 1). That is a check of two findings. It says nothing about how often a finding is right. The same open-webui run has 17 findings in group 3 (`PATH_TO_UNCONFIRMED_TARGET`). None of the other four apps has a finding in group 1, 2 or 3 (section 42, results 2).
+
+### Eval corpus
+
+The project has a corpus of small scan cases with labelled allowed answers, run on a lane with miniature stand-in packages and on a lane with real wheels (section 36).
+
+- The corpus failed its gate G2 on row E6 at the first run, on both lanes. Every hard gate passes only after a one-time change to E6's allowed answers (`NAME_ESCAPE` was added), which the project's author approved after that run. So the corpus meets its gates after a label exception made after the first run. It did not pass as pre-registered. Because the label was widened to admit an answer already seen, E6 passing is not independent evidence for the scan (section 36, items 1, 2 and 6).
+- Of the five G3 rows (the rows that test whether a path is found), only E1b ends as `path_proven`. E1r, E3r, E5 and T8 pass as `unknown`. Each stops at a step the scan does not resolve: a method called on the result of a constructor (E1r, E3r), a call of a module-level instance (E5), or a property read (T8). Even a complete path in those four would end as `PATH_TO_UNCONFIRMED_TARGET`, because their targets are `medium`. So the corpus does not show that the scan finds those paths (section 36, item 4).
+
+### Targets, not findings: the dataset comparison
+
+[dataset/v0.1](https://github.com/raghavpathak30/reachability-triage/blob/main/dataset/v0.1/README.md) has 25 advisories with labelled functions. Section 40 compared the targets that the scanner picks with those labels. The comparison ran before the S5 fixes. lightrag-hku is the only advisory that was run again with the method of section 40. After the S5 fixes the scanner does pick the labelled function, as a `medium` target. It is still counted as unmatched, only because the label writes `<locals>` in the name and the matching rule of section 40 needs an exact name (section 42, results 7). The section 42 scan of private-gpt also matched two of the 25 advisories (section 42, results 5). The labelled symbols were not among the listed targets of either, and both lists were cut at 20: nltk GHSA-x8q7-6c7m-52gw (as in section 40), and Pillow GHSA-254f-3936-288h, scanned at 10.4.0 while the label is for 12.3.0. The earlier comparison of section 40 used 12.3.0 and matched 1 of Pillow's 2 symbols.
+
+| measure | result | source |
+|---|---|---|
+| label recall: label symbols among the targets | 23 of 38 (60.5%) | section 40, results |
+| advisories with all, some, none of their label symbols found | 12, 2, 10 of 24 | section 40, results |
+| high-target precision: high targets that are label symbols | 11 of 12 (91.7%) | section 40, results |
+| advisories that have a high target | 8 of 25 | section 40, results |
+
+The sample is small: the 12 high targets come from 8 advisories. One high target is wrong: label-studio's `playground_replacements`, a helper that the fix deletes. Of the 15 label symbols not found, 9 were cut by the cap of 20 targets (section 40, results).
+
+These figures describe which function the scanner picks as a target. They do not say how often a finding is right. This README makes no claim about the correctness of findings.
+
+## Limits
+
+- Python only. The scan reads Python source and nothing else.
+- The scan always picks wheels and evaluates markers for CPython on Linux x86_64, whatever machine runs it. There is no flag to change that (`src/reachability/scan/target.py:31-45`; section 42, item 5).
+- Static analysis. Source is parsed with `ast` and never run. Calls that are computed at run time, code that frameworks call for you, and attribute reads such as `request.form` are not followed. Results can differ between Python versions, because the source is parsed with the Python that runs the scan (section 37).
+- Proven paths are rare. A path is `path_proven` only to a `high` target, and a `high` target needs the advisory to name the function in code form and the fix commit to change it. A path to a `medium` target is never `path_proven`. The scan resolves calls with its own rules plus five link rules; calls it cannot resolve stop a path (section 36, item 4; section 42, results 3).
+- No Poetry app was scanned. `poetry.lock` support is tested on fixtures only (section 38, item 1).
+- A file that starts with a UTF-8 byte order mark is not parsed. It is reported as an `unparsed_file` gap. This is open until 1.0.1 (section 43, item 5; section 42, results 6).
+- The scan keeps at most 20 target functions per advisory. The cap can cut functions that the fix commit changed: it cost 9 of the 15 label symbols that the comparison did not find (`MAX_TARGETS` in `src/reachability/scan/targets.py`; section 40).
+- A wheel over 100 MB is not fetched (`MAX_DOWNLOAD_BYTES` in `src/reachability/scan/fetch.py`). Two open-webui rows of the dataset have no target for this reason (section 40).
+- A fix commit is read only when the advisory links a commit in the same GitHub repository. Any failure to get the diff is a `fix_commit_unavailable` gap.
+- When a wheel fetch fails, the finding says "Neither the advisory text nor the fix points to a Python function", which is not the cause. Some messages also print internal placeholder ids such as `?:__init__` as if they were the target. Both are open (section 42, results 10; section 38, results 7, B5).
+- `possible_unseen_importers` can miss an importer, as described above, so an empty list proves nothing.
+- Closure gaps. All five apps above ended with `closure incomplete` (section 42, results 2). The text prints the gap count, and the JSON lists the gaps.
+- The snapshot is a local copy. A scan does not update it. The `.sha256` file detects damage to the local file only.
+- Packages that are not pinned are counted, not matched.
+
+## Dataset
+
+[dataset/v0.1](https://github.com/raghavpathak30/reachability-triage/blob/main/dataset/v0.1/README.md) holds 25 PyPI advisories with a fix commit, each with the functions that hold the vulnerable behaviour, written as `module:qualname`. It was made to check which functions a reachability scanner picks as targets. One drafter (Claude) and one checker (Raghav) made the labels, and the checker changed none of them. That does not show that the labels are right. Its README has the selection rule, the label schema and the problems found in the advisory data.
+
+## Licence
+
+The code is Apache-2.0 ([LICENSE](https://github.com/raghavpathak30/reachability-triage/blob/main/LICENSE)). The dataset in `dataset/v0.1` is CC-BY-4.0 ([its LICENSE](https://github.com/raghavpathak30/reachability-triage/blob/main/dataset/v0.1/LICENSE)). The scanner reads advisory data from OSV at run time; the data credits are in [NOTICE](https://github.com/raghavpathak30/reachability-triage/blob/main/NOTICE).
+
+## How to cite
+
+[CITATION.cff](https://github.com/raghavpathak30/reachability-triage/blob/main/CITATION.cff) names the software. Plain text:
+
+- Software: Raghav Pathak, reachability-triage, version 1.0.0, https://github.com/raghavpathak30/reachability-triage
+- Dataset: Raghav Pathak, Symbol dataset v0.1, https://github.com/raghavpathak30/reachability-triage/tree/main/dataset/v0.1 (labels drafted by Claude, checked by Raghav)
+
+`CITATION.cff` lists the dataset as a reference of type `data`. This is the nearest place that CFF 1.2.0 offers, because one file describes one work, and it is not a perfect fit.
+
+## The old web service
+
+An earlier version of this project was a web service with a worker and an LLM triage agent. It is not part of this package and is not supported. Its code is on the branch `archive/service` (tag `service-final`), not on `main`.
