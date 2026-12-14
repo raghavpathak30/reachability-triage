@@ -1,0 +1,13 @@
+[
+  {
+    "replaced": "GHSA-x97m-qp5c-w9xj",
+    "package": "strawberry-graphql",
+    "primary_position": 12,
+    "reason": "the linked commits are not the fix and no other fix commit is linked",
+    "detail": "The only linked commit, 9315ef80a621ae50ca0bc5c82f560ca4ee7e47a9 ('added url sharing for graphiql (#2842)'), is the commit that introduced the bug; the advisory itself says the behaviour was introduced by commit 9315ef80 in release 0.288.4. The linked PR #2842 is the same change.",
+    "replacement": "GHSA-48g7-3x6r-xfhp",
+    "reserve_position": 1,
+    "recorded_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav"
+  }
+]
