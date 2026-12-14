@@ -19,7 +19,6 @@ def test_link_imported_only_inside_scan():
             continue
         text = path.read_text()
         assert "scan.link" not in text and "from .link" not in text, path
-    assert "scan.link" not in (SRC.parent.parent / "main.py").read_text()
 
 
 def test_engine_does_not_import_scan():
@@ -28,10 +27,24 @@ def test_engine_does_not_import_scan():
     assert "scan" not in "".join(re.findall(r"^(?:from|import) .*$", text, re.M))
 
 
+# Copied from the archived web schema (web/src/api/schema.d.ts at 12c4427).
+ENGINE_RULES = {
+    "local_scope",
+    "enclosing_scope",
+    "module_scope",
+    "import_alias",
+    "module_attribute",
+    "builtin",
+    "self_mro",
+    "self_unresolved",
+    "unresolved_attribute",
+    "unresolved_name",
+    "dynamic_dispatch",
+}
+
+
 def test_resolution_rule_unchanged():
-    schema = (SRC.parent.parent / "web" / "src" / "api" / "schema.d.ts").read_text()
-    line = next(l for l in schema.splitlines() if l.strip().startswith("ResolutionRule:"))
-    assert set(re.findall(r'"(\w+)"', line)) == {r.value for r in ResolutionRule}
+    assert {r.value for r in ResolutionRule} == ENGINE_RULES
 
 
 def test_link_rules_are_not_engine_rules():

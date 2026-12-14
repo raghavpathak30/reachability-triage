@@ -5,19 +5,13 @@ The copy below is taken from src/reachability/index/reachability.py at commit 42
 collect_load_referenced_names, never the code under test.
 """
 
+import sys
 from collections.abc import Iterable
 from pathlib import Path
 
 import pytest
 from conftest import write_tree
 
-from reachability.agent.eval_harness import (
-    EVAL_FIXTURES_ROOTS,
-    _module_dotted_name,
-    discover_eval_fixtures,
-    load_label,
-    resolve_target,
-)
 from reachability.index.edges import collect_load_referenced_names
 from reachability.index.edges_models import CallEdge, Confidence
 from reachability.index.entrypoint_models import Entrypoint
@@ -33,6 +27,10 @@ from reachability.index.reachability import (
 from reachability.index.reachability_models import ReachabilityResult, Verdict
 from reachability.index.symbol_models import NodeKind
 from reachability.triage.index_adapter import build_repo_index
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from measure_l5 import _module_dotted_name, load_label, resolve_target  # noqa: E402
+from run_engine_eval import discover_fixtures  # noqa: E402
 
 # ---- frozen verbatim copy begins ----
 
@@ -290,7 +288,7 @@ def _assert_parity(idx, targets):
 
 
 def _fixture_dirs():
-    return discover_eval_fixtures(EVAL_FIXTURES_ROOTS)
+    return discover_fixtures()
 
 
 def test_batch_parity_l5_and_l5_phase4_every_target():
