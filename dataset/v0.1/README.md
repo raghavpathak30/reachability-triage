@@ -69,6 +69,7 @@ These are in the `evidence` text of the labels. They show that the advisory text
 - Claude (Opus 5.5) drafted every label from the advisory text and the fix diff. `drafted_by` is `Claude (Opus 5.5)` on all 25.
 - Raghav checked every label. `checked_by` is `Raghav` on all 25.
 - `changed_on_check` is `false` on all 25. The checker changed no draft.
+- One label that was already checked was then corrected by the drafter, before the freeze: keras, GHSA-48g7-3x6r-xfhp (commit `d143ab1`). Its nested symbol was written as the enclosing function, `keras.src.models.functional:functional_from_config`, and was renamed to the `__qualname__` form, `keras.src.models.functional:functional_from_config.<locals>.process_layer`. `changed_on_check` stays `false` on it, because the checker did not make the change.
 - No label was drafted with any reachability-triage output for that advisory in view. The scanner was not run on these advisories until all 25 labels were committed.
 
 That is one drafter and one checker, with zero changes on check. It does not show that the labels are right. A second drafter, or a check against the maintainers of each project, has not been done. Zero changes can mean that the drafts were good. It can also mean that one person agreed with another reader's work. This dataset cannot tell the two apart.

@@ -227,7 +227,7 @@ The code is Apache-2.0 ([LICENSE](https://github.com/raghavpathak30/reachability
 - Software: Raghav Pathak, reachability-triage, version 1.0.0, https://github.com/raghavpathak30/reachability-triage
 - Dataset: Raghav Pathak, Symbol dataset v0.1, https://github.com/raghavpathak30/reachability-triage/tree/main/dataset/v0.1 (labels drafted by Claude, checked by Raghav)
 
-`CITATION.cff` lists the dataset as a reference of type `dataset`. This is the nearest place that CFF 1.2.0 offers, because one file describes one work, and it is not a perfect fit. The file has not been checked with a CFF validator.
+`CITATION.cff` lists the dataset as a reference of type `data`. This is the nearest place that CFF 1.2.0 offers, because one file describes one work, and it is not a perfect fit.
 
 ## The old web service
 

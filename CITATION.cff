@@ -1,12 +1,12 @@
 cff-version: 1.2.0
-message: "If you use this software, please cite it as below. To cite the dataset in dataset/v0.1, cite the reference entry of type dataset."
+message: "If you use this software, please cite it as below. To cite the dataset in dataset/v0.1, cite the reference entry of type data."
 type: software
 title: reachability-triage
 abstract: >-
   A command-line tool for Python apps. It reads pinned dependencies, matches them
   against a local OSV snapshot, and reports whether the app's code has a call path
-  to the function that an advisory's fix changed. It never says that code is not
-  reachable.
+  to functions that the advisory names or that changed between the installed and the
+  first fixed release. It never says that code is not reachable.
 authors:
   - family-names: Pathak
     given-names: Raghav
@@ -20,7 +20,7 @@ keywords:
   - static analysis
   - python
 references:
-  - type: dataset
+  - type: data
     title: "Symbol dataset v0.1"
     authors:
       - family-names: Pathak
