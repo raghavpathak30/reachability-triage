@@ -2673,3 +2673,27 @@ Recorded and committed before any code. Raghav approved the §42 re-run as clean
 3. **What does not change.** When step 4 applies, and so every verdict, evidence level and reason code; targets, link rules and messages' wording. The cited call, its path and the callee named in the message of an `OPAQUE_CALL` finding can change against §42.
 4. **Checks.** A test scans one fixture in separate processes under at least three `PYTHONHASHSEED` values and needs byte-identical JSON; the scan clock is fixed in that test, because the timings in `stats` are real time. Then netbox (default version) and open-webui (`--python 3.13`) are scanned twice each with the rebuilt, installed wheel, under two different seeds. Expected: findings identical to §42 except the cited call on `OPAQUE_CALL` findings, and identical between the two runs. The engine eval stays 30/30 and both scan-eval lanes pass; a changed citation there is listed.
 5. **B6 stays unfixed.** A file that starts with a UTF-8 byte order mark is not parsed (§42 Results item 6). It is a 1.0.1 item in the backlog, and the README must list it under limits (S4b-2).
+
+### Results (15 Dec 2026)
+
+Added after the runs. Items 1-5 are as committed in `179416b`, before any code. The fix is `598cb89`: `_opaque_path` (`src/reachability/index/reachability.py:165`) and the column in `CallEdge` (`src/reachability/index/edges_models.py:49`). Outputs, commands, scripts and `SHA256SUMS` are in `~/reachability-research/s5-b7-2026-12-15/`.
+
+**1. Test.** `tests/scan/test_b7_determinism.py` scans one fixture in six processes with `PYTHONHASHSEED` 0 to 5 and compares the JSON byte for byte. Before the fix the six runs gave three different outputs; now they give one. Six more tests pin each part of the rule.
+
+**2. Re-run.** The wheel built from a clean export of `598cb89` (sha256 `ae663a531a436cc82c4f82d38864f39e39ea1e9fa8aa45dd49792f2c706f7126`) in a fresh venv with `packaging` 26.4, on the wheel caches of the §42 runs, with seeds 1 and 3. Before the fix these two seeds gave different citations on netbox (§42 Results item 6).
+
+| | netbox (default, 3.14) | open-webui (`--python 3.13`) |
+|---|---|---|
+| exit (seed 1 / seed 3) | 0 / 0 | 1 / 1 |
+| findings | 1 / 1 | 141 / 141 |
+| identical between the two seeds | yes; only timings differ in the JSON | yes; only timings differ in the JSON |
+| identical to the §42 cold run | 1 of 1, gaps too | 141 of 141, gaps too |
+| `OPAQUE_CALL` findings | 1 | 0 |
+| `not_reachable` | 0 | 0 |
+
+   - netbox's finding cites `app/netbox/core/tests/test_management_commands.py:53`, `ext:builtins.exec`, under both seeds. That is also what the §42 run happened to cite, so no citation changed against §42.
+   - open-webui on 3.13 has no `OPAQUE_CALL` finding, so it shows that nothing else changed and does not test the rule. The other `OPAQUE_CALL` findings of §42 (seven in paperless-ngx, one in open-webui on 3.12) were not scanned again; the call they cite can differ from the §42 outputs.
+
+**3. Checks.** Full `pytest`: 1618 passed, 2 skipped, and the same under each of the seeds 0 to 5. Engine eval 30/30 identical. Both scan-eval lanes pass with no difference from `main` outside timings and the new `stats` keys of §42, so no citation changed there. One test helper had to follow the rule: the frozen copy of the old engine in `tests/test_s15_batch_parity.py` made the same seed-dependent choice, so its step 4 now follows item 1.
+
+**4. B6.** Not fixed. It is backlog item 22, for 1.0.1. The README must list it under limits when S4b-2 writes it.

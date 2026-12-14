@@ -162,8 +162,10 @@ App scan unit S5 (`DECISIONS.md` §42; there is no §41) is built:
   `src/reachability/scan/target.py:97`), else 3.13. It is recorded in `stats` and in the text header.
 - When a scan ends in exit 2 after the inventory was matched, the unpinned summary goes to stderr before the error.
 The re-run on the five dogfood apps is in §42 Results. Only open-webui has `path_proven` findings, the same two as
-in §38. Open: a file starting with a UTF-8 byte order mark is not parsed (an `unparsed_file` gap), and which opaque
-call an `OPAQUE_CALL` finding cites depends on the hash seed (`src/reachability/index/reachability.py:170`).
+in §38. An `OPAQUE_CALL` finding cites the first reached opaque call by (file, line, column, callee name), so the
+JSON does not depend on the hash seed (`_opaque_path`, `src/reachability/index/reachability.py:165`, `DECISIONS.md` §43).
+Open (B6, a 1.0.1 item that the README must list under limits): a file starting with a UTF-8 byte order mark is not
+parsed; it is an `unparsed_file` gap.
 
 App scan unit S3 (`DECISIONS.md` §35) is built: the §4 eval corpus (21 rows,
 `tests/fixtures/app_scan/eval/`), `scripts/run_scan_eval.py --lane=miniature|real` applying
@@ -213,10 +215,10 @@ console-script parsing is not implemented (only PEP 621
 Zero entrypoints (v0.3.2, `DECISIONS.md` §22): `compute_reachability` with an
 empty entrypoint list returns `unknown` with the reason "no entrypoints detected;
 reachability cannot be determined without an entrypoint"
-(`src/reachability/index/reachability.py:185-192`), not `not_reachable`; the
+(`src/reachability/index/reachability.py:188-195`), not `not_reachable`; the
 early return still precedes the D1/D3 checks. A library wheel such as `six` gets
 this verdict in package mode. The four `UNKNOWN` reasons are constants at
-`src/reachability/index/reachability.py:9-16`.
+`src/reachability/index/reachability.py:9-17`.
 
 The sandbox labels what it redacts (`src/reachability/triage/sandbox.py:58-61`):
 `[REDACTED: instruction-like text]`, `[REDACTED: absolute path]`, `[REDACTED: token]` (also
