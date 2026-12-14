@@ -2451,3 +2451,47 @@ Of the 23 matched symbols, 11 are high. 8 of the other 12 are changed by the fix
 **Fix diffs.** 24 requested, 23 obtained. One failed: `py-pdf/pypdf@68a0e5046cc9e14a6c24a21a713f3c7fbde18b4b`, HTTP 403, which affects GHSA-jr96-gvgh-j3r4 (#13) only: both its label symbols match, and neither can be high. No diff was requested for #1, #14 and #16 (no wheel) or #21 (no usable commit).
 
 **Versions.** For the 24 advisories a real scan matches, the record's first fixed version is the label's `fixed_version`.
+
+## 42. S5: dogfood blockers and re-run (14 Dec 2026)
+
+Recorded and committed before any S5 code and before the re-run. Items 1-8 are not edited after this commit; the runs go in Results below. §4 and §36-§40 are not edited. No §41 exists on `main` or on any other branch when this is written; the number is skipped. v1.0.0 is not tagged until this unit's re-run is clean.
+
+1. **Kill-rule check of §38 rule (b): done, 14 Dec 2026.** Raghav hand-checked the only two `path_proven` findings of the v0.7.0 dogfood, both in open-webui: GHSA-3w57-8xmc-8v26 → `anyio._core._subprocesses:open_process` and GHSA-w6j9-cwv2-h6wq → `jwt.api_jwk:PyJWK.__init__`. Both final callees are true symbols of their advisory, 2 of 2, so the kill rule did not fire. This closes "Raghav's check: pending" in §38 Results item 4. Any `path_proven` finding of the re-run whose final callee is not one of these two needs its own check.
+
+2. **B1, two files with one module name.** The index never raises because of them; one file is indexed and each other one is a gap.
+   - A package directory's `__init__.py` wins over the `.py` file of the same name, as in Python's import order. The losing file is a gap of the new kind `shadowed_module` that names both files.
+   - Any other duplicate (only possible when a file or directory name contains a dot, for example `a.b.py` beside `a/b.py`) keeps the file Python can import under that name, else the first in path order. The loser is a gap of the existing kind `collision`.
+   - Between the app and a wheel the app's file wins, because the app's directory comes before site-packages on `sys.path`; that is also what the scan already does when both ship the same path. Wheels share one site-packages, so between two wheels the package wins.
+   - The app's own import roots (§29 a) are merged into one root. A loser from another import root (ComfyUI: `comfy/utils.py` against `utils/__init__.py`) may really be loaded at run time, as `comfy.utils`. Its code is then not analysed. `shadowed_module` is therefore a closure gap kind: such a scan is never `closure_complete`. The import-root rule itself does not change here.
+   - The engine's `build_l1_index` applies the same rule, so a first-fixed wheel and the engine eval path get it too.
+
+3. **B2, `match` and `except*`.** The symbol table and the import table enter `match` case bodies and `except*` handlers, the way they enter `if` and `try`. A `try` with `except*` handlers follows the rules of a normal `try`, so a handler for `ImportError` makes its definitions and imports conditional. The scan-side collector that covered the imports for the closure (§32 item 12) is removed, because the index now sees them. This closes backlog item 1 ("item i") for the index and the scan.
+
+4. **B3, one bad dist.** A dist whose indexing fails becomes a gap of the new kind `index_error`, with the exception class and message; every other dist is still indexed.
+   - When the combined build fails, each dist is indexed alone and the ones that fail are dropped. If the rest still fails together, the first dist (by name) that breaks the build is found by halving and dropped, and this repeats. There is no rebuild limit and no "undecided" dist any more. A scan in which nothing fails is built once, as today.
+   - The same is done per file when the app cannot be indexed on its own: the file is an `index_error` gap with no dist and the scan continues. Only an index that fails with no file at all is still an error (exit 2).
+   - Findings of an `index_error` dist: `NO_CANDIDATE`, the mapping of a failed fetch in §29 (f2), with detail `index failed: <class>: <message>` and a message that says the package could not be indexed instead of the registry sentence, which would be false (B4). `NO_FIX_VERSION` is still decided first. No new reason code.
+   - `index_error` is a closure gap kind, as `dist_error` is. It is not added to the unseen-importer kinds of §34 item 2.
+   - Text: "N of M packages could not be analysed" when N > 0, before the closure line. N is the number of dists with an `index_error` gap, M the number of installed wheels that were fetched and given to the index. Wheels that were never fetched are not in N or M; they keep their own lines and gaps. Dropped app files get their own line when there are any. `--verbose` lists each on stderr, and JSON has them in `gaps` and the counts in `stats`.
+   - B5 (placeholder ids in messages) and the false sentence on a failed *fetch* are wording, are not in this unit's brief, and stay open.
+
+5. **Python version.** `--python X.Y` takes 3.9 to 3.14. Without it the scan reads the first of these that exists: the chosen lockfile's own constraint (`uv.lock` `requires-python`, `poetry.lock` `[metadata] python-versions`); `pyproject.toml` beside the lockfile, `[project] requires-python`; then `[tool.poetry.dependencies] python`. It takes the highest of 3.9-3.14 for which the constraint allows some patch release.
+   - No constraint, one that cannot be parsed, or one that allows none of the six: 3.13, and the output says which of these it was. A source that exists but cannot be parsed is not skipped in favour of the next one.
+   - The version decides the wheel tags (`cpXY`, `abi3` up to it, `pyXY`, `py3`) and the environment markers, for the inventory and for the `Requires-Dist` evidence. The platform stays manylinux x86_64. `python_full_version` is a late patch of that minor: 3.9.25, 3.10.22, 3.11.18, 3.12.16, 3.13.15 (unchanged) and 3.14.10, or the highest lower patch the constraint allows.
+   - JSON `stats` gains `python_version` and `python_version_source`, `target_env` follows the version, and the text output has one header line with both after the `advisories as of` line.
+   - A cached wheel records its file name, so an `--offline` scan does not take a wheel cached for another Python version as its own.
+   - Limit: source is still parsed with the Python that runs the scan (§37 item 2), not with the target version.
+   - Choosing the highest allowed version can lose wheels: a dist with no cp314 wheel is `NO_WHEEL` on 3.14 and was not on 3.13. That is measured in the re-run, not tuned.
+
+6. **Unpinned summary.** The summary lead (T10 / G8 wording) no longer depends on indexing: after items 2-4 an index failure does not end the scan. If a scan still ends in exit 2 after the inventory was read, the lead is printed to stderr before the error line; stdout stays empty, as §37 item 5 has it.
+
+7. **Re-run.** The same five apps at the commits of §38 item 1, the same snapshot (sha256 `465c2bcd46e4e8f90b41d8d6e23f218394f82796c547f1fcf9db156948964faa`) passed explicitly, the wheel built from a clean export of this branch and installed with `packaging` in a fresh venv, `PYTHONPATH` unset. Per app one cold run with an empty cache directory of its own, one warm run and one warm text run, as in §38 item 5; default budgets and `--fail-on`; nothing tuned. Outputs go to `~/reachability-research/s5-2026-12-15/`.
+   - Rules (a)-(g) of §38 item 6 hold unchanged. Added:
+   - (h) Every dist that could not be indexed is listed by name with a reason in JSON and counted in the text summary.
+   - (i) ComfyUI exits 0 or 1, never 2, and prints the unpinned summary.
+   - (j) private-gpt's `NO_WHEEL` count caused by the Python version is 0. A `NO_WHEEL` finding counts as caused by it when the lockfile or PyPI has a CPython manylinux x86_64 wheel of that version for some other Python version and none for the chosen one.
+   - open-webui runs twice, each with its own cold cache. With `--python 3.13` rule (e) applies: findings identical to §38's, after setting aside findings that differ only because a pypdf fix diff was refused or served differently (rule g). With the default, the chosen version and every difference from the 3.13 run are reported; no outcome is required.
+   - No finding count is predicted for any app.
+   - Reported: everything in §38 item 7, side by side with §38. Every `path_proven` final callee is listed for Raghav and not judged.
+
+8. **lightrag-hku.** §40's method is repeated for advisory #20 only (GHSA-v9w6-9hq9-33ch, 1.3.9 against 1.4.0) with this branch's code. Whether the labelled symbol is now among the targets, by §40 item 2's matching and in the scanner's own spelling, is reported. §40 and its totals are not edited.
