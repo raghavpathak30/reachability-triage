@@ -11,6 +11,14 @@ pipx install reachability-triage
 uv tool install reachability-triage
 ```
 
+Either command installs the latest version published on PyPI. If there is none yet, or to run the code on `main`, install from a checkout:
+
+```
+git clone https://github.com/raghavpathak30/reachability-triage
+cd reachability-triage
+pip install .
+```
+
 It needs Python 3.11 or later. `reachability --version` prints the installed version.
 
 ## Quickstart
@@ -20,7 +28,9 @@ reachability db update
 reachability scan <app dir>
 ```
 
-`db update` downloads the OSV PyPI snapshot into the cache directory. The first scan of an app is slow, because it downloads wheels: section 42 records first runs from 19 s (ComfyUI) to 302 s (open-webui, default settings) on the author's machine. At most 150 distributions are fetched by default, so a large app ends with "fetch budget reached" and "closure incomplete". That is not an error. `--max-deps` raises the cap. `scan` never downloads a snapshot. It uses the newest one in the cache. If there is none, it stops and tells you to run `db update`.
+`db update` downloads the OSV PyPI snapshot into the cache directory. `scan` never downloads a snapshot. It uses the newest one in the cache. If there is none, it stops and tells you to run `db update`.
+
+The first scan of an app is slow, because it downloads wheels: section 42 of [DECISIONS.md](https://github.com/raghavpathak30/reachability-triage/blob/main/DECISIONS.md) records first runs from 19 s (ComfyUI) to 302 s (open-webui, default settings) on the author's machine. At most 150 distributions are fetched by default, so a large app ends with "fetch budget reached" and "closure incomplete". That is not an error. `--max-deps` raises the cap.
 
 `scan` needs the network, because it downloads wheels from `pypi.org` and `files.pythonhosted.org`, and fix-commit diffs from `github.com`. It makes no other request. Use `--offline` to forbid all requests.
 
@@ -168,7 +178,7 @@ The project has a corpus of small scan cases with labelled allowed answers, run 
 
 ### Targets, not findings: the dataset comparison
 
-[dataset/v0.1](https://github.com/raghavpathak30/reachability-triage/blob/main/dataset/v0.1/README.md) has 25 advisories with labelled functions. Section 40 compared the targets that the scanner picks with those labels. The comparison ran before the S5 fixes. lightrag-hku is the only advisory that was run again with the method of section 40, and it is still not matched (section 42, item 7). The section 42 scan of private-gpt also matched two of the 25 advisories (section 42, results 5). The labelled symbols were not among the listed targets of either, and both lists were cut at 20: nltk GHSA-x8q7-6c7m-52gw (as in section 40), and Pillow GHSA-254f-3936-288h, scanned at 10.4.0 while the label is for 12.3.0 (in section 40, 1 of its 2 symbols matched).
+[dataset/v0.1](https://github.com/raghavpathak30/reachability-triage/blob/main/dataset/v0.1/README.md) has 25 advisories with labelled functions. Section 40 compared the targets that the scanner picks with those labels. The comparison ran before the S5 fixes. lightrag-hku is the only advisory that was run again with the method of section 40, and it is still not matched (section 42, item 7). The section 42 scan of private-gpt also matched two of the 25 advisories (section 42, results 5). The labelled symbols were not among the listed targets of either, and both lists were cut at 20: nltk GHSA-x8q7-6c7m-52gw (as in section 40), and Pillow GHSA-254f-3936-288h, scanned at 10.4.0 while the label is for 12.3.0. The earlier comparison of section 40 used 12.3.0 and matched 1 of Pillow's 2 symbols.
 
 | measure | result | source |
 |---|---|---|
