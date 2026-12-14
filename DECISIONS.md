@@ -2659,3 +2659,17 @@ Two wall times are not clean. The laptop was suspended during the paperless-ngx 
 **9. Tests.** Full `pytest`: 1610 passed, 2 skipped (`main`: 1503 passed, 2 skipped). Engine eval 30/30 identical. Both scan-eval lanes pass, with no difference from `main` outside timings and the new `stats` keys. `scripts/check_wheel.sh`: 1424 passed, 2 skipped, 1 xfailed. Some older tests asserted what this section replaces and were changed: the kind `dist_error` for an index failure, the rebuild limit, and the scan-side import collector.
 
 **10. Still open.** B5 and the false sentence on a failed fetch (item 4), B6, B7, the 20-target cap (§40) and the 100 MB wheel cap.
+
+## 43. B7: deterministic OPAQUE_CALL evidence (15 Dec 2026)
+
+Recorded and committed before any code. Raghav approved the §42 re-run as clean on 15 Dec 2026, with this one change on the branch before the merge. Items 1-5 are not edited after this commit; what was run goes in Results below. §42 is not edited.
+
+1. **Rule.** When several calls could be cited for an `OPAQUE_CALL` reason, the engine cites the first one by (file path, line, column, callee name).
+   - The calls that could be cited are all calls to `?:<dynamic>`, `ext:builtins.eval` or `ext:builtins.exec` made by a function or module that the any-confidence search reaches. Before, the choice was between at most three calls, one per callee, in the order of a set of strings, which changes with the hash seed (§42 Results item 6, B7).
+   - File path is the path inside the indexed root, compared as text with `/` separators. In a scan the app and the wheels share one root, so their files are ordered together and without the `app/` or dist prefix that the output shows.
+   - Line and column are where the call expression starts. Two calls can start at the same place (`eval(x)()`); the callee name decides between them.
+   - The cited path is the search's path to the caller, followed by the cited call.
+2. **What it needs.** `CallEdge` gets the column of the call. It is used for this choice only; no output field is added and the reason text keeps `file:line`.
+3. **What does not change.** When step 4 applies, and so every verdict, evidence level and reason code; targets, link rules and messages' wording. The cited call, its path and the callee named in the message of an `OPAQUE_CALL` finding can change against §42.
+4. **Checks.** A test scans one fixture in separate processes under at least three `PYTHONHASHSEED` values and needs byte-identical JSON; the scan clock is fixed in that test, because the timings in `stats` are real time. Then netbox (default version) and open-webui (`--python 3.13`) are scanned twice each with the rebuilt, installed wheel, under two different seeds. Expected: findings identical to §42 except the cited call on `OPAQUE_CALL` findings, and identical between the two runs. The engine eval stays 30/30 and both scan-eval lanes pass; a changed citation there is listed.
+5. **B6 stays unfixed.** A file that starts with a UTF-8 byte order mark is not parsed (§42 Results item 6). It is a 1.0.1 item in the backlog, and the README must list it under limits (S4b-2).
