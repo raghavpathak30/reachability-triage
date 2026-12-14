@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below. To cite the dataset in dataset/v0.1, cite the reference entry of type dataset."
+type: software
+title: reachability-triage
+abstract: >-
+  A command-line tool for Python apps. It reads pinned dependencies, matches them
+  against a local OSV snapshot, and reports whether the app's code has a call path
+  to the function that an advisory's fix changed. It never says that code is not
+  reachable.
+authors:
+  - family-names: Pathak
+    given-names: Raghav
+version: 1.0.0
+license: Apache-2.0
+repository-code: "https://github.com/raghavpathak30/reachability-triage"
+keywords:
+  - security
+  - vulnerability
+  - reachability
+  - static analysis
+  - python
+references:
+  - type: dataset
+    title: "Symbol dataset v0.1"
+    authors:
+      - family-names: Pathak
+        given-names: Raghav
+    version: "0.1"
+    license: CC-BY-4.0
+    url: "https://github.com/raghavpathak30/reachability-triage/tree/main/dataset/v0.1"
+    notes: "25 PyPI advisories with labelled functions. Labels drafted by Claude (Opus 5.5) and checked by Raghav Pathak, who changed none of them."

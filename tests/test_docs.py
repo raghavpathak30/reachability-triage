@@ -1,5 +1,6 @@
 import json
 import re
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -31,3 +32,21 @@ def test_readme_precision_is_only_high_target():
     hits = [line for line in lines if "precision" in line.lower()]
     assert hits, "the README must state the high-target precision of the dataset comparison"
     assert all("high-target" in line.lower() for line in hits)
+
+
+def _citation_text() -> str:
+    return (ROOT / "CITATION.cff").read_text()
+
+
+def test_citation_version_equals_pyproject():
+    top = re.search(r"^version:\s*\"?([^\s\"#]+)\"?\s*$", _citation_text(), re.MULTILINE)
+    assert top is not None
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    assert top.group(1) == project["version"]
+
+
+def test_citation_has_the_required_keys_and_no_tabs():
+    text = _citation_text()
+    assert "\t" not in text
+    for key in ("cff-version", "message", "title", "authors"):
+        assert re.search(rf"^{key}:", text, re.MULTILINE), key
