@@ -5,10 +5,29 @@ build-backend = "hatchling.build"
 [project]
 name = "reachability-triage"
 version = "1.0.0"
+description = "Checks whether a Python app's code reaches the function that a dependency advisory's fix changed."
+readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 dependencies = ["packaging>=26.3,<27"]
+keywords = ["security", "vulnerability", "reachability", "static-analysis", "dependencies", "osv"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Security",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+]
+
+[project.urls]
+Homepage = "https://github.com/raghavpathak30/reachability-triage"
+Repository = "https://github.com/raghavpathak30/reachability-triage"
+Issues = "https://github.com/raghavpathak30/reachability-triage/issues"
+Changelog = "https://github.com/raghavpathak30/reachability-triage/blob/main/CHANGELOG.md"
 
 [project.scripts]
 reachability = "reachability.cli:main"
