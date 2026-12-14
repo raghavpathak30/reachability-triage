@@ -1,0 +1,21 @@
+reachability-triage
+Copyright 2026 Raghav Pathak
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Vulnerability data
+------------------
+The scanner reads vulnerability records at run time. The records are not part
+of this package. `reachability db update` downloads them from OSV
+(https://osv.dev), which collects them from these sources:
+
+- GitHub Advisory Database, https://github.com/advisories
+  Licensed under CC-BY-4.0, https://creativecommons.org/licenses/by/4.0/
+- PyPA Advisory Database, https://github.com/pypa/advisory-database
+  Licensed under CC-BY-4.0, https://creativecommons.org/licenses/by/4.0/
+- OpenSSF Malicious Packages, https://github.com/ossf/malicious-packages
+  Licensed under the Apache License, Version 2.0
+
+Scan reports quote advisory identifiers and names taken from these records.
+The scanner matches the records against an application and adds its own
+findings; those findings are not statements by the data sources.
