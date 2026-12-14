@@ -2716,3 +2716,28 @@ Recorded before any S4b-2 change. Items 1-8 are not edited after work starts; ru
 8. **CITATION.cff and CLAUDE.md.** CITATION.cff (CFF 1.2.0, author Raghav Pathak) for the software, with the dataset as a second entry. CLAUDE.md is corrected with file:line citations checked after the edit.
 
 Constraints: no new runtime dependency; every number in README, DEMO, CHANGELOG and the dataset README is traced to a source in `.agent/progress.md`; nothing is described as built unless code on `main` shows it.
+
+### Results (15 Dec 2026)
+
+Added after the runs. Items 1-8 above are as committed in `6e2c126`, before any other change. Outputs, commands and checksums are in `~/reachability-research/s4b2-2026-12-15/`.
+
+**1. Packaging note.** The fix is `e5945e4`: one condition in `_parse_requirement_line` (`src/reachability/scan/inventory.py:282-284`). It recognises the start of packaging 26.4's message, "Marker expression is nested", and applies only to `==` and `===` lines, the only ones that got the wrong note.
+   - 71 crafted requirement lines were read before and after on both packaging versions (`matrix/`). v0.7.0 and `15db00f` give the same output. On 26.3 the fix changes nothing. On 26.4 it changes 21 notes, all from "version '1.0' (or '1.*') is not valid PEP 440" to "marker is nested too deeply"; status, dist and version stay the same. `matrix/corrected-notes.txt` lists them. No note changes in the eval corpus or on open-webui.
+   - The strict xfail is gone. `tests/scan` passes on 26.3 and 26.4 (1440 passed, 2 skipped, 0 xfailed on the installed wheel with 26.4).
+   - Still open: a shallow invalid marker on a line with a valid version (`foo==1.0; python_version >>> '3'`) is told that its version is wrong, on both versions. It was so before.
+
+**2. Findings against v0.7.0.** Both scan-eval lanes pass, and their rows, findings and gates are identical to a run of tag `v0.7.0`; the JSON differs only in the five `stats` keys that S5 added. open-webui with the 1.0.0 wheel, `--python 3.13` and the 2026-12-12 snapshot passed explicitly: the 141 findings and all gaps are identical to §38's JSON, and the text differs by one added line, `target Python 3.13 (--python)`.
+
+**3. DEMO run.** Raghav decided on 15 Dec 2026, before the runs, that DEMO uses a new run and not a saved one. The wheel was built from a clean export of `6dc33f4` (sha256 `379f738119b998d5bcf5a0e18a75a571ee02826081f6bd987bf6c877d40740cd`) and installed alone, with `packaging` 26.4, in a fresh venv. Command: `reachability scan ~/reachability-research/apps/open-webui --snapshot ~/osv-snapshots/osv-pypi-2026-12-12.zip --snapshot-sha256 465c2bcd46e4e8f90b41d8d6e23f218394f82796c547f1fcf9db156948964faa`, then again with `--format json`.
+   - Exit 1 both times, stderr empty. Text: `g3-text.txt`, sha256 `b987fe95906a433959302304d80f6bd5e1c93c6e57ea07d4ea8892cbea90f382`. JSON: `g3-json.json`, sha256 `fb7c43b3623f98cb23ea8e90dba934fbb4ecd2da5ee526fb644bf17535c32597`.
+   - Every count equals §42's default run: 141 findings; groups 2, 0, 17, 84, 32, 6; the same reason codes. The text is byte-identical to §42's.
+   - In the JSON, 140 of the 141 findings are identical to §42's. GHSA-rgxp-2hwp-jwgg (pyarrow, `OPAQUE_CALL`) cites another call, because §42's file predates the rule of §43. Verdict, level and reason code are the same.
+
+**4. Tests.** Full bare `pytest`: 1630 passed, 2 skipped (S4b-1: 1503 and 2; `15db00f`: 1618 and 2). Engine eval 30/30. `python -m build` and `twine check` pass; LICENSE, NOTICE and the README are in the package. No linter is configured.
+
+**5. Deviations and notes.**
+   - v0.5.0 was not on origin when the unit started. Raghav pushed it on 15 Dec 2026, so it has its own CHANGELOG entry.
+   - `CITATION.cff` was not checked with a CFF validator, and `demo.tape` was not run, because vhs is not installed here. `demo.tape` follows the syntax in the vhs README.
+   - The list that traces every number in the documents to its source is in `.agent/progress.md`, which git ignores. A copy is `progress.md` in the output directory.
+
+**6. Not done here.** The GIF, the tag, a push, a merge to `main`, and any upload to PyPI or TestPyPI. The release workflow has still never run.
