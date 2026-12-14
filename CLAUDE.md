@@ -171,7 +171,7 @@ App scan unit S5 (`DECISIONS.md` §42; there is no §41) is built:
 The re-run on the five dogfood apps is in §42 Results. Only open-webui has `path_proven` findings, the same two as
 in §38. An `OPAQUE_CALL` finding cites the first reached opaque call by (file, line, column, callee name), so the
 JSON does not depend on the hash seed (`_opaque_path`, `src/reachability/index/reachability.py:165`, `DECISIONS.md` §43).
-Open (B6, a 1.0.1 item; listed in README.md "Limits", `README.md:201`): a file starting with a UTF-8 byte order mark is not
+Open (B6, a 1.0.1 item; listed in README.md "Limits", `README.md:205`): a file starting with a UTF-8 byte order mark is not
 parsed; it is an `unparsed_file` gap.
 
 App scan unit S4b-2 (`DECISIONS.md` §44) is built, and v1.0.0 is still not tagged:

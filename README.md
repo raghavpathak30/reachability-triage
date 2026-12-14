@@ -16,8 +16,12 @@ Either command installs the latest version published on PyPI. If there is none y
 ```
 git clone https://github.com/raghavpathak30/reachability-triage
 cd reachability-triage
+python3 -m venv .venv
+. .venv/bin/activate
 pip install .
 ```
+
+Install into a virtual environment, as above, or use `pipx install .` or `uv tool install .` in the checkout. A plain `pip install` outside a virtual environment fails on systems that lock the system Python.
 
 It needs Python 3.11 or later. `reachability --version` prints the installed version.
 
@@ -178,7 +182,7 @@ The project has a corpus of small scan cases with labelled allowed answers, run 
 
 ### Targets, not findings: the dataset comparison
 
-[dataset/v0.1](https://github.com/raghavpathak30/reachability-triage/blob/main/dataset/v0.1/README.md) has 25 advisories with labelled functions. Section 40 compared the targets that the scanner picks with those labels. The comparison ran before the S5 fixes. lightrag-hku is the only advisory that was run again with the method of section 40, and it is still not matched (section 42, item 7). The section 42 scan of private-gpt also matched two of the 25 advisories (section 42, results 5). The labelled symbols were not among the listed targets of either, and both lists were cut at 20: nltk GHSA-x8q7-6c7m-52gw (as in section 40), and Pillow GHSA-254f-3936-288h, scanned at 10.4.0 while the label is for 12.3.0. The earlier comparison of section 40 used 12.3.0 and matched 1 of Pillow's 2 symbols.
+[dataset/v0.1](https://github.com/raghavpathak30/reachability-triage/blob/main/dataset/v0.1/README.md) has 25 advisories with labelled functions. Section 40 compared the targets that the scanner picks with those labels. The comparison ran before the S5 fixes. lightrag-hku is the only advisory that was run again with the method of section 40. After the S5 fixes the scanner does pick the labelled function, as a `medium` target. It is still counted as unmatched, only because the label writes `<locals>` in the name and the matching rule of section 40 needs an exact name (section 42, results 7). The section 42 scan of private-gpt also matched two of the 25 advisories (section 42, results 5). The labelled symbols were not among the listed targets of either, and both lists were cut at 20: nltk GHSA-x8q7-6c7m-52gw (as in section 40), and Pillow GHSA-254f-3936-288h, scanned at 10.4.0 while the label is for 12.3.0. The earlier comparison of section 40 used 12.3.0 and matched 1 of Pillow's 2 symbols.
 
 | measure | result | source |
 |---|---|---|
