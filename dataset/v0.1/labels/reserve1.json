@@ -10,9 +10,9 @@
     "category": "symbol",
     "true_symbols": [
       "keras.src.saving.serialization_lib:_retrieve_class_or_fn",
-      "keras.src.models.functional:functional_from_config"
+      "keras.src.models.functional:functional_from_config.<locals>.process_layer"
     ],
-    "evidence": "_retrieve_class_or_fn (keras/src/saving/serialization_lib.py:744) imported whatever module a model's config.json named and returned any attribute of it (:786-801), so a crafted .keras archive could load and call arbitrary functions even with safe_mode=True. The fix only imports modules under keras.src (e67ac8f, :786). functional_from_config (keras/src/models/functional.py:461) accepted any deserialised object as a layer; the fix adds a type check in its nested process_layer (:527-531), labelled at the enclosing function. The v3.8.0 tag still has the unrestricted import at :787. deserialize_keras_object (:399), the public caller, is unchanged and is not labelled.",
+    "evidence": "_retrieve_class_or_fn (keras/src/saving/serialization_lib.py:744) imported whatever module a model's config.json named and returned any attribute of it (:786-801), so a crafted .keras archive could load and call arbitrary functions even with safe_mode=True. The fix only imports modules under keras.src (e67ac8f, :786). functional_from_config (keras/src/models/functional.py:461) accepted any deserialised object as a layer; the fix adds a type check in its nested process_layer (:527-531), named by its Python __qualname__ (nested functions keep <locals>; corrected on 14 Dec 2026, before the freeze). The v3.8.0 tag still has the unrestricted import at :787. deserialize_keras_object (:399), the public caller, is unchanged and is not labelled.",
     "confidence": "high",
     "drafted_by": "Claude (Opus 5.5)",
     "checked_by": "Raghav",
