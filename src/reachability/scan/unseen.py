@@ -1,7 +1,7 @@
 """Dists the scan could not analyse that may import a level-2 dist (DECISIONS §34 items 2-3).
 
 Reads the closure, the combined index's import tables and the inventory's dependency graph;
-it changes none of them. Source is read as text and parsed with `ast`, never imported or run.
+it changes none of them.
 """
 
 from collections import deque
@@ -9,7 +9,7 @@ from collections.abc import Iterable, Mapping
 
 from packaging.utils import canonicalize_name
 
-from reachability.scan.closure import _NEEDS_EXTRA_PASS, Closure, _extra_imports
+from reachability.scan.closure import Closure
 from reachability.scan.combined import CombinedIndex
 from reachability.scan.models import Gap
 
@@ -24,29 +24,18 @@ def _prefixes(dotted: str) -> list[str]:
 def unresolved_import_names(combined: CombinedIndex, closure: Closure) -> set[str]:
     """Every dotted prefix, normalised as a dist name, of an absolute import in C(A) that resolves to no module."""
     report = combined.index.report
-    records = {m.dotted_name: m for m in report.modules}
-    roots = {name.split(".")[0] for name in records}
+    records = {m.dotted_name for m in report.modules}
     names: set[str] = set()
     for module in closure.modules:
         table = report.import_tables.get(module)
         if table is None:
             continue
-        aliases = list(table.aliases)
-        stars = list(table.star_imports)
-        try:
-            source = records[module].file_path.read_text()
-        except (OSError, UnicodeDecodeError):
-            source = ""
-        if _NEEDS_EXTRA_PASS.search(source):
-            more_aliases, more_stars = _extra_imports(records[module], source, roots)
-            aliases += more_aliases
-            stars += more_stars
         imported = [
             f"{base}.{a.target_symbol}" if a.target_symbol else base
-            for a in aliases
+            for a in table.aliases
             if not a.type_checking_only and not a.is_relative and (base := a.resolved_absolute or a.target_module)
         ]
-        imported += [s.resolved_absolute for s in stars if s.resolved_absolute]
+        imported += [s.resolved_absolute for s in table.star_imports if s.resolved_absolute]
         for dotted in imported:
             prefixes = _prefixes(dotted)
             if not any(p in records for p in prefixes):

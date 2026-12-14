@@ -134,6 +134,10 @@ PATH_PROVEN_TEMPLATES: dict[str, str] = {
 # Used only for a wheel missing from the cache under --offline; the NO_CANDIDATE sentence would be false there.
 OFFLINE_MISS_MESSAGE = "The wheel needed to check this advisory was not in the cache, and the scan ran with --offline."
 
+# A dist the index could not read; the NO_CANDIDATE sentence would be false there too (DECISIONS §42 item 4).
+INDEX_FAILED_PREFIX = "index failed: "
+INDEX_FAILED_MESSAGE = "`{dist}` could not be indexed ({error}), so this advisory was not checked."
+
 INCOMPLETE_CLOSURE_SENTENCE = (
     " Some packages or files could not be analysed (see gaps), so an import may have been missed."
 )
@@ -158,6 +162,10 @@ def render_message(
     if code is ReasonCode.NOT_IMPORTED_BY_APP_CODE and unseen_importer:
         text += _fill(UNSEEN_IMPORTER_SENTENCE, {"first": unseen_importer})
     return text
+
+
+def render_index_failed(dist: str, error: str) -> str:
+    return _fill(INDEX_FAILED_MESSAGE, {"dist": dist, "error": error})
 
 
 def render_proven_message(kind: str, **fields: str) -> str:

@@ -2451,3 +2451,249 @@ Of the 23 matched symbols, 11 are high. 8 of the other 12 are changed by the fix
 **Fix diffs.** 24 requested, 23 obtained. One failed: `py-pdf/pypdf@68a0e5046cc9e14a6c24a21a713f3c7fbde18b4b`, HTTP 403, which affects GHSA-jr96-gvgh-j3r4 (#13) only: both its label symbols match, and neither can be high. No diff was requested for #1, #14 and #16 (no wheel) or #21 (no usable commit).
 
 **Versions.** For the 24 advisories a real scan matches, the record's first fixed version is the label's `fixed_version`.
+
+## 42. S5: dogfood blockers and re-run (14 Dec 2026)
+
+Recorded and committed before any S5 code and before the re-run. Items 1-8 are not edited after this commit; the runs go in Results below. §4 and §36-§40 are not edited. No §41 exists on `main` or on any other branch when this is written; the number is skipped. v1.0.0 is not tagged until this unit's re-run is clean.
+
+1. **Kill-rule check of §38 rule (b): done, 14 Dec 2026.** Raghav hand-checked the only two `path_proven` findings of the v0.7.0 dogfood, both in open-webui: GHSA-3w57-8xmc-8v26 → `anyio._core._subprocesses:open_process` and GHSA-w6j9-cwv2-h6wq → `jwt.api_jwk:PyJWK.__init__`. Both final callees are true symbols of their advisory, 2 of 2, so the kill rule did not fire. This closes "Raghav's check: pending" in §38 Results item 4. Any `path_proven` finding of the re-run whose final callee is not one of these two needs its own check.
+
+2. **B1, two files with one module name.** The index never raises because of them; one file is indexed and each other one is a gap.
+   - A package directory's `__init__.py` wins over the `.py` file of the same name, as in Python's import order. The losing file is a gap of the new kind `shadowed_module` that names both files.
+   - Any other duplicate (only possible when a file or directory name contains a dot, for example `a.b.py` beside `a/b.py`) keeps the file Python can import under that name, else the first in path order. The loser is a gap of the existing kind `collision`.
+   - Between the app and a wheel the app's file wins, because the app's directory comes before site-packages on `sys.path`; that is also what the scan already does when both ship the same path. Wheels share one site-packages, so between two wheels the package wins.
+   - The app's own import roots (§29 a) are merged into one root. A loser from another import root (ComfyUI: `comfy/utils.py` against `utils/__init__.py`) may really be loaded at run time, as `comfy.utils`. Its code is then not analysed. `shadowed_module` is therefore a closure gap kind: such a scan is never `closure_complete`. The import-root rule itself does not change here.
+   - The engine's `build_l1_index` applies the same rule, so a first-fixed wheel and the engine eval path get it too.
+
+3. **B2, `match` and `except*`.** The symbol table and the import table enter `match` case bodies and `except*` handlers, the way they enter `if` and `try`. A `try` with `except*` handlers follows the rules of a normal `try`, so a handler for `ImportError` makes its definitions and imports conditional. The scan-side collector that covered the imports for the closure (§32 item 12) is removed, because the index now sees them. This closes backlog item 1 ("item i") for the index and the scan.
+
+4. **B3, one bad dist.** A dist whose indexing fails becomes a gap of the new kind `index_error`, with the exception class and message; every other dist is still indexed.
+   - When the combined build fails, each dist is indexed alone and the ones that fail are dropped. If the rest still fails together, the first dist (by name) that breaks the build is found by halving and dropped, and this repeats. There is no rebuild limit and no "undecided" dist any more. A scan in which nothing fails is built once, as today.
+   - The same is done per file when the app cannot be indexed on its own: the file is an `index_error` gap with no dist and the scan continues. Only an index that fails with no file at all is still an error (exit 2).
+   - Findings of an `index_error` dist: `NO_CANDIDATE`, the mapping of a failed fetch in §29 (f2), with detail `index failed: <class>: <message>` and a message that says the package could not be indexed instead of the registry sentence, which would be false (B4). `NO_FIX_VERSION` is still decided first. No new reason code.
+   - `index_error` is a closure gap kind, as `dist_error` is. It is not added to the unseen-importer kinds of §34 item 2.
+   - Text: "N of M packages could not be analysed" when N > 0, before the closure line. N is the number of dists with an `index_error` gap, M the number of installed wheels that were fetched and given to the index. Wheels that were never fetched are not in N or M; they keep their own lines and gaps. Dropped app files get their own line when there are any. `--verbose` lists each on stderr, and JSON has them in `gaps` and the counts in `stats`.
+   - B5 (placeholder ids in messages) and the false sentence on a failed *fetch* are wording, are not in this unit's brief, and stay open.
+
+5. **Python version.** `--python X.Y` takes 3.9 to 3.14. Without it the scan reads the first of these that exists: the chosen lockfile's own constraint (`uv.lock` `requires-python`, `poetry.lock` `[metadata] python-versions`); `pyproject.toml` beside the lockfile, `[project] requires-python`; then `[tool.poetry.dependencies] python`. It takes the highest of 3.9-3.14 for which the constraint allows some patch release.
+   - No constraint, one that cannot be parsed, or one that allows none of the six: 3.13, and the output says which of these it was. A source that exists but cannot be parsed is not skipped in favour of the next one.
+   - The version decides the wheel tags (`cpXY`, `abi3` up to it, `pyXY`, `py3`) and the environment markers, for the inventory and for the `Requires-Dist` evidence. The platform stays manylinux x86_64. `python_full_version` is a late patch of that minor: 3.9.25, 3.10.22, 3.11.18, 3.12.16, 3.13.15 (unchanged) and 3.14.10, or the highest lower patch the constraint allows.
+   - JSON `stats` gains `python_version` and `python_version_source`, `target_env` follows the version, and the text output has one header line with both after the `advisories as of` line.
+   - A cached wheel records its file name, so an `--offline` scan does not take a wheel cached for another Python version as its own.
+   - Limit: source is still parsed with the Python that runs the scan (§37 item 2), not with the target version.
+   - Choosing the highest allowed version can lose wheels: a dist with no cp314 wheel is `NO_WHEEL` on 3.14 and was not on 3.13. That is measured in the re-run, not tuned.
+
+6. **Unpinned summary.** The summary lead (T10 / G8 wording) no longer depends on indexing: after items 2-4 an index failure does not end the scan. If a scan still ends in exit 2 after the inventory was read, the lead is printed to stderr before the error line; stdout stays empty, as §37 item 5 has it.
+
+7. **Re-run.** The same five apps at the commits of §38 item 1, the same snapshot (sha256 `465c2bcd46e4e8f90b41d8d6e23f218394f82796c547f1fcf9db156948964faa`) passed explicitly, the wheel built from a clean export of this branch and installed with `packaging` in a fresh venv, `PYTHONPATH` unset. Per app one cold run with an empty cache directory of its own, one warm run and one warm text run, as in §38 item 5; default budgets and `--fail-on`; nothing tuned. Outputs go to `~/reachability-research/s5-2026-12-15/`.
+   - Rules (a)-(g) of §38 item 6 hold unchanged. Added:
+   - (h) Every dist that could not be indexed is listed by name with a reason in JSON and counted in the text summary.
+   - (i) ComfyUI exits 0 or 1, never 2, and prints the unpinned summary.
+   - (j) private-gpt's `NO_WHEEL` count caused by the Python version is 0. A `NO_WHEEL` finding counts as caused by it when the lockfile or PyPI has a CPython manylinux x86_64 wheel of that version for some other Python version and none for the chosen one.
+   - open-webui runs twice, each with its own cold cache. With `--python 3.13` rule (e) applies: findings identical to §38's, after setting aside findings that differ only because a pypdf fix diff was refused or served differently (rule g). With the default, the chosen version and every difference from the 3.13 run are reported; no outcome is required.
+   - No finding count is predicted for any app.
+   - Reported: everything in §38 item 7, side by side with §38. Every `path_proven` final callee is listed for Raghav and not judged.
+
+8. **lightrag-hku.** §40's method is repeated for advisory #20 only (GHSA-v9w6-9hq9-33ch, 1.3.9 against 1.4.0) with this branch's code. Whether the labelled symbol is now among the targets, by §40 item 2's matching and in the scanner's own spelling, is reported. §40 and its totals are not edited.
+
+### Results (14 Dec 2026)
+
+Added after the runs. Items 1-8 above are as committed in `3a43d88`, before any code. The code is `55fe910`, `436ec77` and `fbc87ae`. The scanned wheel is `reachability_triage-0.8.0.dev0-py3-none-any.whl`, built from a clean export of `fbc87ae`, sha256 `544b4917278507fa83e36d9e566555eb5d2c7a07bc4bf5578c9e2dd341d884ad`, installed with `packaging` 26.4 on Python 3.13.18 in `~/reachability-research/s5-venv`. Outputs, the command of every run (`*.time`), scripts, `repro-output.txt` and `SHA256SUMS` are in `~/reachability-research/s5-2026-12-15/`.
+
+**1. Rules.**
+
+| rule | outcome |
+|---|---|
+| (a) zero `not_reachable` | **Holds** for all 18 outputs (12 JSON, 6 text). |
+| (b) kill rule | No new callee. Two `path_proven` findings, the two of item 1, with the same paths (Results item 4). |
+| (c) crashes | **None.** No exit 2, no traceback, every stderr file is empty. |
+| (d), (i) ComfyUI | **Holds.** Exit 0 in all three runs; the first text line is the unpinned summary. |
+| (e) open-webui, `--python 3.13` | **Holds.** The 141 findings and all 171 gaps are identical to §38's cold and warm runs and to the S2b JSON; exit 1. Nothing had to be set aside: GitHub refused the same five pypdf diffs. |
+| (f) other apps | Measured below. |
+| (g) fix diffs | open-webui: the five pypdf diffs of §38 Results item 6, HTTP 403, in all its JSON runs. private-gpt: the four nltk diffs that failed in §38's cold run were served. Nothing else was refused. |
+| (h) un-indexable dists | **Holds, but no app exercises it.** No app has an `index_error` gap, so no text output shows the "N of M" line. Only tests do (`tests/scan/test_s5_isolation.py`). |
+| (j) private-gpt | **Holds.** 0 `NO_WHEEL` findings of any cause (95 in §38). |
+
+**2. Side by side with §38.** Cold-run JSON except where a row says otherwise. "Dists not indexed" counts `dist_error` gaps for §38 and `index_error` gaps for S5. A `path_proven` finding has no reason code and shows as `None`.
+
+**paperless-ngx**
+
+| | §38 | S5 |
+|---|---|---|
+| exit (cold / warm / text) | 0 / 0 / 0 | 0 / 0 / 0 |
+| wall s (cold / warm / text) | 174 / 105 / 108 | 169 / 108 / 108 |
+| peak RSS MB (cold / warm) | 379 / 378 | 602 / 584 |
+| target Python | 3.13 (fixed) | 3.14 (uv.lock requires-python ">=3.11") |
+| findings | 47 | 47 |
+| groups 1 to 6 | 0, 0, 0, 0, 47, 0 | 0, 0, 0, 37, 10, 0 |
+| reason codes | `NO_CANDIDATE` 37, `NO_FIX_VERSION` 10 | `LOW_CONFIDENCE_PATH` 30, `NO_FIX_VERSION` 10, `OPAQUE_CALL` 7 |
+| `closure_complete` (closure gaps) | false (169) | false (50) |
+| gaps by kind | `dist_error` 121, `budget` 45, `no_wheel` 2, `unparsed_file` 1 | `budget` 45, `shadowed_module` 2, `no_wheel` 2, `unparsed_file` 1 |
+| dists not indexed / given to the index | 121 / 145 | 0 / 145 |
+| dists cut by the fetch budget | 45 | 45 |
+| level 2 with unseen importers | 0 | 0 |
+| malicious entries | 0 | 0 |
+| summary lead | none | none |
+| not_reachable | 0 | 0 |
+| cold findings == warm | true | true |
+
+**private-gpt**
+
+| | §38 | S5 |
+|---|---|---|
+| exit (cold / warm / text) | 0 / 0 / 0 | 0 / 0 / 0 |
+| wall s (cold / warm / text) | 182 / 86 / 81 | 236 / 106 / 105 |
+| peak RSS MB (cold / warm) | 506 / 503 | 627 / 625 |
+| target Python | 3.13 (fixed) | 3.11 (uv.lock requires-python "==3.11.*") |
+| findings | 158 | 158 |
+| groups 1 to 6 | 0, 0, 0, 60, 96, 2 | 0, 0, 0, 156, 1, 1 |
+| reason codes | `NO_WHEEL` 95, `LOW_CONFIDENCE_PATH` 60, `NOT_IMPORTED_BY_APP_CODE` 2, `NATIVE_ONLY_CHANGE` 1 | `LOW_CONFIDENCE_PATH` 156, `NATIVE_ONLY_CHANGE` 1, `NOT_IMPORTED_BY_APP_CODE` 1 |
+| `closure_complete` (closure gaps) | false (16) | false (1) |
+| gaps by kind | `no_wheel` 15, `fix_commit_unavailable` 4, `unparsed_file` 1 | `unparsed_file` 1 |
+| dists not indexed / given to the index | 0 / 82 | 0 / 97 |
+| dists cut by the fetch budget | 0 | 0 |
+| level 2 with unseen importers | 1 | 0 |
+| malicious entries | 0 | 0 |
+| summary lead | none | none |
+| not_reachable | 0 | 0 |
+| cold findings == warm | false | true |
+
+**netbox**
+
+| | §38 | S5 |
+|---|---|---|
+| exit (cold / warm / text) | 0 / 0 / 0 | 0 / 0 / 0 |
+| wall s (cold / warm / text) | 93 / 46 / 50 | 59 / 43 / 42 |
+| peak RSS MB (cold / warm) | 727 / 723 | 726 / 724 |
+| target Python | 3.13 (fixed) | 3.14 (pyproject.toml requires-python ">=3.12") |
+| findings | 1 | 1 |
+| groups 1 to 6 | 0, 0, 0, 1, 0, 0 | 0, 0, 0, 1, 0, 0 |
+| reason codes | `OPAQUE_CALL` 1 | `OPAQUE_CALL` 1 |
+| `closure_complete` (closure gaps) | false (2) | false (2) |
+| gaps by kind | `unparsed_file` 2 | `unparsed_file` 2 |
+| dists not indexed / given to the index | 0 / 45 | 0 / 45 |
+| dists cut by the fetch budget | 0 | 0 |
+| level 2 with unseen importers | 0 | 0 |
+| malicious entries | 0 | 0 |
+| summary lead | none | none |
+| not_reachable | 0 | 0 |
+| cold findings == warm | true | true |
+
+**ComfyUI**
+
+| | §38 | S5 |
+|---|---|---|
+| exit (cold / warm / text) | 2 / 2 / 2 | 0 / 0 / 0 |
+| wall s (cold / warm / text) | 17 / 13 / 12 | 19 / 17 / 17 |
+| peak RSS MB (cold / warm) | 271 / 271 | 317 / 310 |
+| findings | no output | 0 |
+| target Python |  | 3.14 (pyproject.toml requires-python ">=3.10") |
+| groups 1 to 6 |  | 0, 0, 0, 0, 0, 0 |
+| reason codes |  |  |
+| `closure_complete` (closure gaps) |  | false (48) |
+| gaps by kind |  | `unresolved_relative_import` 43, `shadowed_module` 2, `unparsed_file` 2, `collision` 1 |
+| dists not indexed / given to the index |  | 0 / 5 |
+| dists cut by the fetch budget |  | 0 |
+| level 2 with unseen importers |  | 0 |
+| malicious entries |  | 0 |
+| summary lead |  | 29 packages are not pinned; they have 333 known advisories (any version). Pin them to check. |
+| not_reachable |  | 0 |
+| cold findings == warm |  | true |
+
+**open-webui**
+
+| | §38 | S5, `--python 3.13` | S5, default |
+|---|---|---|---|
+| exit (cold / warm / text) | 1 / 1 / 1 | 1 / 1 / 1 | 1 / 1 / 1 |
+| wall s (cold / warm / text) | 264 / 130 / 125 | 206 / 123 / 129 | 302 / 137 / 138 |
+| peak RSS MB (cold / warm) | 816 / 817 | 817 / 816 | 883 / 880 |
+| target Python | 3.13 (fixed) | 3.13 (--python) | 3.12 (uv.lock requires-python ">=3.11, <3.13.0") |
+| findings | 141 | 141 | 141 |
+| groups 1 to 6 | 2, 0, 17, 80, 33, 9 | 2, 0, 17, 80, 33, 9 | 2, 0, 17, 84, 32, 6 |
+| reason codes | `LOW_CONFIDENCE_PATH` 80, `NO_FIX_VERSION` 30, `PATH_TO_UNCONFIRMED_TARGET` 17, `NOT_IMPORTED_BY_APP_CODE` 9, `None` 2, `NO_WHEEL` 2, `NATIVE_ONLY_CHANGE` 1 | `LOW_CONFIDENCE_PATH` 80, `NO_FIX_VERSION` 30, `PATH_TO_UNCONFIRMED_TARGET` 17, `NOT_IMPORTED_BY_APP_CODE` 9, `None` 2, `NO_WHEEL` 2, `NATIVE_ONLY_CHANGE` 1 | `LOW_CONFIDENCE_PATH` 83, `NO_FIX_VERSION` 30, `PATH_TO_UNCONFIRMED_TARGET` 17, `NOT_IMPORTED_BY_APP_CODE` 6, `None` 2, `OPAQUE_CALL` 1, `NATIVE_ONLY_CHANGE` 1, `NO_WHEEL` 1 |
+| `closure_complete` (closure gaps) | false (166) | false (166) | false (153) |
+| gaps by kind | `budget` 148, `no_wheel` 16, `fix_commit_unavailable` 5, `excluded_dir` 1, `unparsed_file` 1 | `budget` 148, `no_wheel` 16, `fix_commit_unavailable` 5, `excluded_dir` 1, `unparsed_file` 1 | `budget` 149, `fix_commit_unavailable` 5, `no_wheel` 2, `excluded_dir` 1, `unparsed_file` 1 |
+| dists not indexed / given to the index | 0 / 95 | 0 / 95 | 0 / 108 |
+| dists cut by the fetch budget | 148 | 148 | 149 |
+| level 2 with unseen importers | 3 | 3 | 0 |
+| malicious entries | 0 | 0 | 0 |
+| summary lead | none | none | none |
+| not_reachable | 0 | 0 | 0 |
+| cold findings == warm | true | true | true |
+
+Two wall times are not clean. The laptop was suspended during the paperless-ngx cold run; the timer does not count suspended time. Six extra netbox scans (Results item 6) ran during the private-gpt cold run. private-gpt's warm run is slower than in §38 because 15 more wheels are indexed and 96 more findings are queried.
+
+**3. What changed and why.**
+   - **paperless-ngx is now analysed.** All 145 fetched dists are indexed (24 in §38). click-plugins and inflection, which ship `x.py` beside `x/__init__.py`, are `shadowed_module` gaps. The 37 false `NO_CANDIDATE` findings became 30 `LOW_CONFIDENCE_PATH` (filelock) and 7 `OPAQUE_CALL` (django). 45 dists are still cut by the fetch budget.
+   - **private-gpt** is scanned for 3.11. All 97 wheels are fetched and indexed. 95 `NO_WHEEL` and one `NOT_IMPORTED_BY_APP_CODE` (multidict, whose unseen importer aiohttp is now seen) became `LOW_CONFIDENCE_PATH`. Four more findings differ in evidence or targets only.
+   - **ComfyUI** prints its summary. It has no finding, because no advisory matches its five pinned dists. Its own code is only partly analysed: `comfy/utils.py` and two `util.py` files lost their module name to another file, and 43 relative imports leave their import root (§29 a).
+   - **More analysis did not give more proof.** None of the four new apps has a `path_proven` or `PATH_TO_UNCONFIRMED_TARGET` finding. In §38 bugs could explain that for paperless-ngx and ComfyUI; for paperless-ngx they no longer do. What stops those 37 findings is unresolved and dynamic calls, which are engine limits.
+   - **The highest allowed version cost nothing here.** paperless-ngx, netbox and ComfyUI run as 3.14 and have no `no_wheel` gap caused by it. paperless-ngx keeps the two of §38: langdetect (sdist only) and torch (not on PyPI).
+
+   **open-webui with the default** is scanned for 3.12 (`uv.lock requires-python ">=3.11, <3.13.0"`). 128 of 141 findings are identical to the 3.13 run. The other 13:
+   - GHSA-27vj-qcqg-25rc (fsspec) and GHSA-h35f-9h28-mq5c, GHSA-xmj3-9gf7-h52w (setuptools): `NOT_IMPORTED_BY_APP_CODE` to `LOW_CONFIDENCE_PATH`. pyarrow and cffi now have wheels; pyarrow imports fsspec and cffi imports setuptools. On 3.13 all three findings listed possible unseen importers (§34), but not these two: the list held tokenizers and torch, and ctranslate2 and torch. §34 follows declared dependencies in the lock, so it can miss the dist that really imports
+   - GHSA-rgxp-2hwp-jwgg (pyarrow): `NO_WHEEL` to `OPAQUE_CALL`.
+   - Evidence only, same status: oauthlib (GHSA-3jp2-3mrg-2vxc, GHSA-7984-qgvg-3j9c, GHSA-hj66-6f7g-4r5v, GHSA-xpv3-w29h-x7cv) and anthropic (GHSA-q5f5-3gjm-7mfm, GHSA-w828-4qhx-vxx3) in `closure_gaps`; orjson (PYSEC-2026-4403, -4405, -4406) in `import_chain`.
+   - Gaps: `no_wheel` falls from 16 to 2; torch now fails on the 100 MB cap instead of the version; jsonschema is newly cut by the budget, because the cap of 150 counts the first-fixed wheels too.
+
+**4. `path_proven`, for Raghav.** Not judged here. Both are in open-webui and are the same in the 3.13 and the default run. The whole finding, with path and targets, is identical to §38's.
+   - GHSA-3w57-8xmc-8v26, anyio 4.14.0 -> `anyio._core._subprocesses:open_process`. Checked, item 1.
+   - GHSA-w6j9-cwv2-h6wq, pyjwt 2.13.0 -> `jwt.api_jwk:PyJWK.__init__`. Checked, item 1.
+
+   The 17 `PATH_TO_UNCONFIRMED_TARGET` findings are identical to §38 Results item 5 in both runs, so their paths and fix commits are not repeated; `report.md` has them.
+
+**5. Dataset v0.1 advisories.** The same two of the 25 match, both in private-gpt. No label changes.
+   - GHSA-x8q7-6c7m-52gw, nltk 3.10.3: as in §38. The label `nltk.internals:java` is not among the 20 listed targets.
+   - GHSA-254f-3936-288h, pillow 10.4.0: `NO_WHEEL` without targets in §38, now `LOW_CONFIDENCE_PATH` with 20 `medium` targets. The labels `PIL.PdfParser:PdfParser.get_value` and `.read_indirect` are not among them: the list is cut at 20 in module order and ends at `PIL.BufrStubImagePlugin`. This is the cap of §40, a 1.0.1 item.
+
+**6. Found during the re-run, not fixed.** Both are in `main` too, and neither changes a verdict of these runs.
+   - **B6. A file that starts with a UTF-8 byte order mark is not parsed.** Python accepts it, but the index parses text that still holds the mark (`src/reachability/index/build.py:17`, `src/reachability/scan/wheel_extract.py:95`). The file is an honest `unparsed_file` gap. It hits `comfy_extras/nodes_mesh_io.py` and `comfy_extras/mesh3d/fileio/mesh_file_read.py` in ComfyUI, and `svgwrite/base.py` and `svgwrite/etree.py` in netbox (§38 saw the last two without the cause).
+   - **B7. Which opaque call a finding cites depends on the hash seed.** `_opaque_hit` iterates a set of strings (`src/reachability/index/reachability.py:170`). netbox's one finding has another `partial_path` than in §38; verdict, level and reason code are the same. Under `PYTHONHASHSEED` 1, 2 and 3 the v0.7.0 and the S5 wheel cite the same call as each other, and seed 3 gives §38's. So two runs of one scan can differ in the evidence of an `OPAQUE_CALL` finding.
+
+**7. lightrag-hku (item 8).** The 1.3.9 wheel is now indexed, with `lightrag/llm.py` as a `shadowed_module` gap. It has 20 targets (0 in §40), all `medium`.
+   - In the scanner's spelling the labelled symbol **is** a target: `lightrag.api.routers.document_routes:create_document_routes.upload_to_input_dir`, changed by the fix commit (`in_fix_commit: true`), not named by the advisory.
+   - By §40 item 2's matching it is still 0 of 1, only because the label writes `.<locals>.` (§40 item 4a).
+
+**8. §38's repros.** With the installed wheel, B1 (both), B2 (both) exit 0, and B3 drops 0 good dists at 8, 20, 50, 100 and 145 dists (`repro-output.txt`).
+
+**9. Tests.** Full `pytest`: 1610 passed, 2 skipped (`main`: 1503 passed, 2 skipped). Engine eval 30/30 identical. Both scan-eval lanes pass, with no difference from `main` outside timings and the new `stats` keys. `scripts/check_wheel.sh`: 1424 passed, 2 skipped, 1 xfailed. Some older tests asserted what this section replaces and were changed: the kind `dist_error` for an index failure, the rebuild limit, and the scan-side import collector.
+
+**10. Still open.** B5 and the false sentence on a failed fetch (item 4), B6, B7, the 20-target cap (§40) and the 100 MB wheel cap.
+
+## 43. B7: deterministic OPAQUE_CALL evidence (15 Dec 2026)
+
+Recorded and committed before any code. Raghav approved the §42 re-run as clean on 15 Dec 2026, with this one change on the branch before the merge. Items 1-5 are not edited after this commit; what was run goes in Results below. §42 is not edited.
+
+1. **Rule.** When several calls could be cited for an `OPAQUE_CALL` reason, the engine cites the first one by (file path, line, column, callee name).
+   - The calls that could be cited are all calls to `?:<dynamic>`, `ext:builtins.eval` or `ext:builtins.exec` made by a function or module that the any-confidence search reaches. Before, the choice was between at most three calls, one per callee, in the order of a set of strings, which changes with the hash seed (§42 Results item 6, B7).
+   - File path is the path inside the indexed root, compared as text with `/` separators. In a scan the app and the wheels share one root, so their files are ordered together and without the `app/` or dist prefix that the output shows.
+   - Line and column are where the call expression starts. Two calls can start at the same place (`eval(x)()`); the callee name decides between them.
+   - The cited path is the search's path to the caller, followed by the cited call.
+2. **What it needs.** `CallEdge` gets the column of the call. It is used for this choice only; no output field is added and the reason text keeps `file:line`.
+3. **What does not change.** When step 4 applies, and so every verdict, evidence level and reason code; targets, link rules and messages' wording. The cited call, its path and the callee named in the message of an `OPAQUE_CALL` finding can change against §42.
+4. **Checks.** A test scans one fixture in separate processes under at least three `PYTHONHASHSEED` values and needs byte-identical JSON; the scan clock is fixed in that test, because the timings in `stats` are real time. Then netbox (default version) and open-webui (`--python 3.13`) are scanned twice each with the rebuilt, installed wheel, under two different seeds. Expected: findings identical to §42 except the cited call on `OPAQUE_CALL` findings, and identical between the two runs. The engine eval stays 30/30 and both scan-eval lanes pass; a changed citation there is listed.
+5. **B6 stays unfixed.** A file that starts with a UTF-8 byte order mark is not parsed (§42 Results item 6). It is a 1.0.1 item in the backlog, and the README must list it under limits (S4b-2).
+
+### Results (15 Dec 2026)
+
+Added after the runs. Items 1-5 are as committed in `179416b`, before any code. The fix is `598cb89`: `_opaque_path` (`src/reachability/index/reachability.py:165`) and the column in `CallEdge` (`src/reachability/index/edges_models.py:49`). Outputs, commands, scripts and `SHA256SUMS` are in `~/reachability-research/s5-b7-2026-12-15/`.
+
+**1. Test.** `tests/scan/test_b7_determinism.py` scans one fixture in six processes with `PYTHONHASHSEED` 0 to 5 and compares the JSON byte for byte. Before the fix the six runs gave three different outputs; now they give one. Six more tests pin each part of the rule.
+
+**2. Re-run.** The wheel built from a clean export of `598cb89` (sha256 `ae663a531a436cc82c4f82d38864f39e39ea1e9fa8aa45dd49792f2c706f7126`) in a fresh venv with `packaging` 26.4, on the wheel caches of the §42 runs, with seeds 1 and 3. Before the fix these two seeds gave different citations on netbox (§42 Results item 6).
+
+| | netbox (default, 3.14) | open-webui (`--python 3.13`) |
+|---|---|---|
+| exit (seed 1 / seed 3) | 0 / 0 | 1 / 1 |
+| findings | 1 / 1 | 141 / 141 |
+| identical between the two seeds | yes; only timings differ in the JSON | yes; only timings differ in the JSON |
+| identical to the §42 cold run | 1 of 1, gaps too | 141 of 141, gaps too |
+| `OPAQUE_CALL` findings | 1 | 0 |
+| `not_reachable` | 0 | 0 |
+
+   - netbox's finding cites `app/netbox/core/tests/test_management_commands.py:53`, `ext:builtins.exec`, under both seeds. That is also what the §42 run happened to cite, so no citation changed against §42.
+   - open-webui on 3.13 has no `OPAQUE_CALL` finding, so it shows that nothing else changed and does not test the rule. The other `OPAQUE_CALL` findings of §42 (seven in paperless-ngx, one in open-webui on 3.12) were not scanned again; the call they cite can differ from the §42 outputs.
+
+**3. Checks.** Full `pytest`: 1618 passed, 2 skipped, and the same under each of the seeds 0 to 5. Engine eval 30/30 identical. Both scan-eval lanes pass with no difference from `main` outside timings and the new `stats` keys of §42, so no citation changed there. One test helper had to follow the rule: the frozen copy of the old engine in `tests/test_s15_batch_parity.py` made the same seed-dependent choice, so its step 4 now follows item 1.
+
+**4. B6.** Not fixed. It is backlog item 22, for 1.0.1. The README must list it under limits when S4b-2 writes it.

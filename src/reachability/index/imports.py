@@ -34,7 +34,7 @@ def _handler_type_matches(type_node: ast.expr) -> bool:
     return False
 
 
-def _try_handles_import_error(try_node: ast.Try) -> bool:
+def _try_handles_import_error(try_node: ast.Try | ast.TryStar) -> bool:
     for handler in try_node.handlers:
         t = handler.type
         if t is None:
@@ -67,7 +67,7 @@ def _walk_stmt(stmt, conditional, type_checking, collected):
     if isinstance(stmt, ast.ImportFrom):
         collected.append(("importfrom", stmt, conditional, type_checking))
         return
-    if isinstance(stmt, ast.Try):
+    if isinstance(stmt, (ast.Try, ast.TryStar)):
         try_conditional = conditional or _try_handles_import_error(stmt)
         _walk_body(stmt.body, try_conditional, type_checking, collected)
         for handler in stmt.handlers:
@@ -79,6 +79,10 @@ def _walk_stmt(stmt, conditional, type_checking, collected):
         if_type_checking = type_checking or _is_type_checking_test(stmt.test)
         _walk_body(stmt.body, conditional, if_type_checking, collected)
         _walk_body(stmt.orelse, conditional, type_checking, collected)
+        return
+    if isinstance(stmt, ast.Match):
+        for case in stmt.cases:
+            _walk_body(case.body, conditional, type_checking, collected)
         return
     for _, value in ast.iter_fields(stmt):
         if isinstance(value, list):

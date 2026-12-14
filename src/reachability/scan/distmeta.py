@@ -12,7 +12,9 @@ from packaging.markers import Marker
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 
-from reachability.scan.inventory import MARKER_ENV
+from reachability.scan.target import DEFAULT_TARGET
+
+MARKER_ENV = DEFAULT_TARGET.marker_env
 
 _EXTRA = re.compile(r"""extra\s*==\s*['"]([^'"]+)['"]|['"]([^'"]+)['"]\s*==\s*extra""")
 _SECTION = re.compile(r"^\[([^\[\]]+)\]\s*$")
@@ -89,28 +91,28 @@ def requires_changed(old: DistMeta, new: DistMeta) -> bool:
     return _requires_set(old) != _requires_set(new)
 
 
-def marker_true(marker: Marker | None) -> bool:
+def marker_true(marker: Marker | None, env: dict[str, str] = MARKER_ENV) -> bool:
     """The marker for the scan's target environment; every `extra == "..."` clause counts as true."""
     if marker is None:
         return True
     extras = {a or b for a, b in _EXTRA.findall(str(marker))}
     try:
-        return any(marker.evaluate(dict(MARKER_ENV, extra=extra)) for extra in ("", *sorted(extras)))
+        return any(marker.evaluate(dict(env, extra=extra)) for extra in ("", *sorted(extras)))
     except Exception:  # an unevaluable marker keeps the requirement, as inventory.marker_applies does
         return True
 
 
-def requirement_applies(req: Requirement) -> bool:
-    return marker_true(req.marker)
+def requirement_applies(req: Requirement, env: dict[str, str] = MARKER_ENV) -> bool:
+    return marker_true(req.marker, env)
 
 
-def depended_on_by(dist: str, metas: dict[str, DistMeta]) -> list[str]:
+def depended_on_by(dist: str, metas: dict[str, DistMeta], env: dict[str, str] = MARKER_ENV) -> list[str]:
     name = canonicalize_name(dist)
     out = []
     for other, meta in sorted(metas.items()):
         if canonicalize_name(other) == name:
             continue
-        if any(canonicalize_name(r.name) == name and requirement_applies(r) for r in meta.requires):
+        if any(canonicalize_name(r.name) == name and requirement_applies(r, env) for r in meta.requires):
             out.append(other)
     return out
 

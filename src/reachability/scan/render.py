@@ -83,6 +83,9 @@ def render_text(result: ScanResult, show_all: bool = False) -> str:
     if d["lead"]:
         out.append(d["lead"])
     out.append(f"advisories as of {d['snapshot']['date']}")
+    stats = d["stats"]
+    if "python_version" in stats:
+        out.append(f"target Python {stats['python_version']} ({stats['python_version_source']})")
     for label, count in group_counts(findings):
         group = int(label.split()[1])
         line = f"{label}: {count}"
@@ -130,6 +133,13 @@ def render_text(result: ScanResult, show_all: bool = False) -> str:
     budget_gaps = [g for g in d["gaps"] if g["kind"] == "budget"]
     if budget_gaps:
         out.append("fetch budget reached; not fetched: " + ", ".join(str(g["dist"]) for g in budget_gaps))
+    if stats.get("index_errors"):
+        out.append(
+            f"{stats['index_errors']} of {stats['packages_to_index']} packages could not be analysed "
+            "(index_error gaps: see --verbose or --format json)"
+        )
+    if n := stats.get("app_index_errors"):
+        out.append(f"{n} app file{'' if n == 1 else 's'} could not be analysed (see --verbose or --format json)")
     if d["closure_complete"]:
         out.append("closure complete")
     else:
