@@ -134,7 +134,7 @@ def test_requirements_deep_marker_line_is_unsupported_and_scan_continues(scan_ro
     assert proc.returncode == 0, proc.stderr
     assert "Traceback" not in proc.stderr
     assert "foo-bar | - | unsupported" in proc.stdout
-    assert "note: marker is nested too deeply" in proc.stdout
+    assert f"note: {deep.notes[0]}" in proc.stdout
     assert "baz | 2.0 | pinned" in proc.stdout
 
 
