@@ -1,0 +1,96 @@
+[
+  {
+    "id": "GHSA-xch3-2f9x-wh9f",
+    "package": "mlflow",
+    "affected_version": "3.7.0",
+    "fixed_version": "3.8.0rc0",
+    "fix_commits": [
+      "https://github.com/mlflow/mlflow/commit/8b8792a7034fb33a14b0b31cabcaa9b912d3485f"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "mlflow.sagemaker:push_image_to_ecr"
+    ],
+    "evidence": "push_image_to_ecr (mlflow/sagemaker/__init__.py:118) builds a shell string with the caller's image name and runs it with os.system at :167. The fix replaces it with subprocess calls that take argument lists (8b8792a, :144-171). The advisory text says 'before v3.7.0', but the v3.7.0 tag still has os.system(cmd) at :167, so 3.7.0 is affected, matching the advisory's range (fixed 3.8.0rc0). The Popen rename in run_local in the same commit is not a security change and is not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-fr3h-cpq2-9496",
+    "package": "mail-parser",
+    "affected_version": "4.5.0",
+    "fixed_version": "4.6.0",
+    "fix_commits": [
+      "https://github.com/SpamScope/mail-parser/commit/3d6cb7a51f2ad7ea57e529121dbd5d56f29fefe8",
+      "https://github.com/SpamScope/mail-parser/commit/b0a2e968815f3ed9e129efb0f5f7e935a9dacd1d"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "mailparser.utils:write_attachments",
+      "mailparser.utils:write_sample"
+    ],
+    "evidence": "write_sample (src/mailparser/utils.py:793) joins the output directory with an attachment filename taken from the email and writes there, with no basename or containment check. write_attachments (:783) passes each attachment's raw filename to it. The fix sanitises the name in both and checks that the resolved path stays inside the directory (3d6cb7a, utils.py:784-797 and :856-869). MailParser.write_attachments (core.py:571) only forwards to utils.write_attachments and is not labelled. b0a2e96 is an earlier commit on the same branch with part of the same change.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-jr27-m4p2-rc6r",
+    "package": "pyasn1",
+    "affected_version": "0.6.2",
+    "fixed_version": "0.6.3",
+    "fix_commits": [
+      "https://github.com/pyasn1/pyasn1/commit/5a49bd1fe93b5b866a1210f6bf0a3924f21572c8",
+      "https://github.com/pyasn1/pyasn1/commit/25ad481c19fdb006e20485ef3fc2e5b3eff30ef0"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "pyasn1.codec.ber.decoder:SingleItemDecoder.__call__"
+    ],
+    "evidence": "SingleItemDecoder.__call__ (pyasn1/codec/ber/decoder.py:1566) is the decoder entry that every nested component recurses back into, and it had no depth limit. The fix adds a _nestingLevel counter and MAX_NESTING_DEPTH = 100 there (5a49bd1, :39 and :1572-1579). The advisory also names the payload decoders' valueDecoder / indefLenValueDecoder / _decodeComponentsSchemaless as recursion sites; they are unchanged and only call back into __call__, so they are not labelled. The two commits carry the same change on two branches.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-v92g-xgxw-vvmm",
+    "package": "Mako",
+    "affected_version": "1.3.10",
+    "fixed_version": "1.3.11",
+    "fix_commits": [
+      "https://github.com/sqlalchemy/mako/commit/e05ac61989a7fb9dd7dcde6cfd72dc48328719a3"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "mako.template:Template.__init__"
+    ],
+    "evidence": "Template.__init__ (mako/template.py:220) strips only one leading '/' before its '..' traversal check (:262-266), so '//../x' normalises to '/x' and passes. The fix strips all leading slashes (e05ac61, :262). TemplateLookup.get_template (mako/lookup.py:229) is the entry that strips all slashes and finds the file (:244); it is unchanged and is not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-fjr4-x663-mwxc",
+    "package": "GitPython",
+    "affected_version": "3.1.53",
+    "fixed_version": "3.1.54",
+    "fix_commits": [
+      "https://github.com/gitpython-developers/GitPython/commit/1d51b891d7f236044a6aa17498ec682b63dad6e6"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "git.diff:Diffable.diff",
+      "git.index.base:IndexFile.diff"
+    ],
+    "evidence": "Diffable.diff (git/diff.py:188) passes caller kwargs and the 'other' ref to git diff / diff-tree with no unsafe-option check, so output='...' or other='--output=...' writes to any path. IndexFile.diff (git/index/base.py:1483) overrides it with the same gap. The fix adds Git.check_unsafe_options to both (1d51b89, diff.py:238-242 and base.py:1509-1513). Commit, Tree and Submodule inherit Diffable.diff and are not labelled separately.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  }
+]
