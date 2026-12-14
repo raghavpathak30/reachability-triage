@@ -37,10 +37,12 @@ from reachability.scan.models import FetchedDist, Finding, Gap, ScanResult, Targ
 from reachability.scan.query import QueryContext, derive_reason, exact_lookup, format_path, make_context, unconfirmed_lookup
 from reachability.scan.reasons import (
     ALLOWED_LEVELS,
+    INDEX_FAILED_PREFIX,
     OFFLINE_MISS_MESSAGE,
     EvidenceLevel,
     TEMPLATES,
     ReasonCode,
+    render_index_failed,
     render_message,
     render_proven_message,
 )
@@ -239,6 +241,9 @@ def run_scan(
         note("building combined index")
         combined = build_combined(app_dir, dists, Path(scratch.name))
         gaps.extend(combined.gaps)
+        for g in combined.gaps:
+            if g.kind == "index_error":
+                note(f"could not be analysed: {g.detail}")
         combine_seconds = clock() - t_comb
         try:
             note("computing import closure")
@@ -261,6 +266,7 @@ def run_scan(
             combined_modules = len(combined.index.report.modules)
             combined_edges = len(combined.index.edges)
             link_counts = dict(combined.link_counts)
+            index_errors, app_index_errors = len(combined.index_errors), combined.app_index_errors
             link_seconds = combined.link_seconds
             link_files_parsed = combined.link_files_parsed
             link_files_skipped = combined.link_files_skipped
@@ -292,6 +298,9 @@ def run_scan(
     stats = {
         "wheels_fetched": sum(1 for fd in fetched.dists.values() if fd.status == "fetched"),
         "wheels_no_wheel": sum(1 for fd in fetched.dists.values() if fd.status == "no_wheel"),
+        "packages_to_index": len(dists),
+        "index_errors": index_errors,
+        "app_index_errors": app_index_errors,
         "combined_modules": combined_modules,
         "combined_edges": combined_edges,
         "link_edges": link_counts,
@@ -408,7 +417,12 @@ def _leveled(f: Finding, m: MatchResult, closure: Closure, cnt, indexed: set) ->
             "import_chain": chain,
         }
         fields = {"dist": f.dist, "version": f.version}
-    message = OFFLINE_MISS_MESSAGE if f.detail == OFFLINE_REASON else _render(code, fields)
+    if f.detail == OFFLINE_REASON:
+        message = OFFLINE_MISS_MESSAGE
+    elif f.detail and f.detail.startswith(INDEX_FAILED_PREFIX):
+        message = render_index_failed(f.dist, f.detail.removeprefix(INDEX_FAILED_PREFIX))
+    else:
+        message = _render(code, fields)
     return dataclasses.replace(f, evidence_level=level, evidence=evidence, message=message)
 
 
@@ -519,6 +533,8 @@ def _analyse(matches, snapshot, fetched, fix_fetched, combined: CombinedIndex, c
                         f"fetch failed: {fd.error} during installed wheel fetch")
         if fd is None or fd.status != "fetched":
             return done(m, identity, ReasonCode.NO_WHEEL)
+        if dist in combined.index_errors:
+            return done(m, identity, ReasonCode.NO_CANDIDATE, INDEX_FAILED_PREFIX + combined.index_errors[dist])
         if not within_time():
             return done(m, identity, ReasonCode.SCAN_BUDGET,
                         f"not analysed: analysis time cap reached ({analysis_seconds:.0f} s)")

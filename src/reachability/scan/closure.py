@@ -1,21 +1,13 @@
 """The app import closure C(A) (PHASE_APP_SCAN §2.3, DECISIONS §32).
 
-C(A) is built from the combined index's import tables only. App and wheel source is
-read as text and parsed with `ast`; nothing is imported or run.
+C(A) is built from the combined index's import tables only; nothing is imported or run.
 """
 
-import ast
-import dataclasses
-import re
-from collections import Counter, deque
+from collections import deque
 from dataclasses import dataclass, field
 
-from reachability.index.imports import _is_type_checking_test, _try_handles_import_error, build_import_table
-from reachability.index.models import ImportAlias, StarImport
 from reachability.scan.combined import CombinedIndex
 from reachability.scan.models import Gap
-
-_NEEDS_EXTRA_PASS = re.compile(r"\bmatch\b|except\s*\*")
 
 
 @dataclass(frozen=True)
@@ -67,60 +59,13 @@ class Closure:
 
 
 def module_name_collisions(combined: CombinedIndex) -> int:
-    counts = Counter(m.dotted_name for m in combined.index.report.modules)
-    return sum(1 for n in counts.values() if n > 1)
-
-
-def _extra_imports(record, source: str, roots: set[str]) -> tuple[list[ImportAlias], list[StarImport]]:
-    """Imports L1 misses: inside `match` case bodies and `except*` handler bodies."""
-    try:
-        tree = ast.parse(source)
-    except (SyntaxError, ValueError):
-        return [], []
-    found: list[tuple[ast.stmt, bool, bool]] = []
-
-    def walk(stmts, conditional: bool, tc: bool, missed: bool) -> None:
-        for stmt in stmts:
-            if isinstance(stmt, (ast.Import, ast.ImportFrom)):
-                if missed:
-                    found.append((stmt, conditional, tc))
-            elif isinstance(stmt, (ast.Try, ast.TryStar)):
-                cond = conditional or _try_handles_import_error(stmt)
-                walk(stmt.body, cond, tc, missed)
-                for handler in stmt.handlers:
-                    walk(handler.body, cond, tc, missed or isinstance(stmt, ast.TryStar))
-                walk(stmt.orelse, cond, tc, missed)
-                walk(stmt.finalbody, conditional, tc, missed)
-            elif isinstance(stmt, ast.If):
-                inner = tc or _is_type_checking_test(stmt.test)
-                walk(stmt.body, conditional, inner, missed)
-                walk(stmt.orelse, conditional, tc, missed)
-            elif isinstance(stmt, ast.Match):
-                for case in stmt.cases:
-                    walk(case.body, conditional, tc, True)
-            else:
-                for _name, value in ast.iter_fields(stmt):
-                    if isinstance(value, list):
-                        sub = [v for v in value if isinstance(v, ast.stmt)]
-                        if sub:
-                            walk(sub, conditional, tc, missed)
-                    elif isinstance(value, ast.stmt):
-                        walk([value], conditional, tc, missed)
-
-    walk(tree.body, False, False, False)
-    aliases: list[ImportAlias] = []
-    stars: list[StarImport] = []
-    for stmt, conditional, tc in found:
-        table = build_import_table(record, ast.Module(body=[stmt], type_ignores=[]), roots)
-        aliases.extend(dataclasses.replace(a, conditional=conditional, type_checking_only=tc) for a in table.aliases)
-        stars.extend(table.star_imports)
-    return aliases, stars
+    """Module names that more than one file has; one file per name is indexed."""
+    return combined.duplicate_names
 
 
 def compute_closure(combined: CombinedIndex) -> Closure:
     report = combined.index.report
     records = {m.dotted_name: m for m in report.modules}
-    roots = {name.split(".")[0] for name in records}
     closure = Closure(origins=combined.module_origins())
 
     def owners(dotted: str | None) -> list[str]:
@@ -163,17 +108,7 @@ def compute_closure(combined: CombinedIndex) -> Closure:
         table = report.import_tables.get(module)
         if table is None:
             continue
-        aliases = list(table.aliases)
-        stars = list(table.star_imports)
-        try:
-            source = records[module].file_path.read_text()
-        except (OSError, UnicodeDecodeError):
-            source = ""
-        if _NEEDS_EXTRA_PASS.search(source):
-            more_aliases, more_stars = _extra_imports(records[module], source, roots)
-            aliases += more_aliases
-            stars += more_stars
-        for alias in aliases:
+        for alias in table.aliases:
             if alias.type_checking_only:
                 continue
             if alias.is_relative and alias.resolved_absolute is None:
@@ -190,7 +125,7 @@ def compute_closure(combined: CombinedIndex) -> Closure:
                 if alias.target_symbol:
                     for owner in owners(f"{base}.{alias.target_symbol}"):
                         reach(owner, module, alias.lineno)
-        for star in stars:
+        for star in table.star_imports:
             if star.resolved_absolute is None:
                 unresolved_gap(module, star.lineno)
                 continue

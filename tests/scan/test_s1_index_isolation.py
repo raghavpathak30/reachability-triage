@@ -37,10 +37,11 @@ def test_failing_dist_is_bisected_out(tmp_path, monkeypatch):
     calls = _poison(monkeypatch, ["badpkg"])
     c = build_combined(tmp_path / "app", dists)
     try:
-        dropped = [g for g in c.gaps if g.kind == "dist_error"]
+        dropped = [g for g in c.gaps if g.kind == "index_error"]
         assert [g.dist for g in dropped] == ["badpkg"] and "IndexBuildError" in dropped[0].detail
         assert {"aa", "bb", "dd", "ee"} <= {m.dotted_name.split(".")[0] for m in c.index.report.modules}
-        assert len(calls) - 1 <= cmb.MAX_REBUILDS + 1
+        # the failed build, the app alone, each of the 5 dists alone, the final build
+        assert len(calls) == 8
     finally:
         c.close()
 
@@ -52,22 +53,21 @@ def test_other_failure_types_are_caught(tmp_path, monkeypatch, exc):
     _poison(monkeypatch, ["badpkg"], exc)
     c = build_combined(tmp_path / "app", dists)
     try:
-        assert [g.dist for g in c.gaps if g.kind == "dist_error"] == ["badpkg"]
+        assert [g.dist for g in c.gaps if g.kind == "index_error"] == ["badpkg"]
     finally:
         c.close()
 
 
-def test_rebuild_limit_marks_undecided_dists(tmp_path, monkeypatch):
+def test_every_dist_failing_names_each_one_and_keeps_the_app(tmp_path, monkeypatch):
     write_tree(tmp_path / "app", {"main.py": "x = 1\n"})
-    names = [f"d{i:02d}" for i in range(40)] + ["badpkg"]
+    names = [f"d{i:02d}" for i in range(40)]
     dists = _dists(tmp_path, names)
-    # every dist poisons, so the search can never succeed and must stop at the limit
     calls = _poison(monkeypatch, names)
     c = build_combined(tmp_path / "app", dists)
     try:
-        assert len(calls) <= cmb.MAX_REBUILDS + 2
-        assert len([g for g in c.gaps if g.kind == "dist_error"]) == len(names)
-        assert any("undecided" in g.detail for g in c.gaps)
+        assert [g.dist for g in c.gaps if g.kind == "index_error"] == names
+        assert c.app_modules == {"main"}
+        assert len(calls) == len(names) + 3  # no halving: each one already fails alone
     finally:
         c.close()
 
@@ -98,5 +98,5 @@ def test_scan_continues_when_one_dist_breaks_the_index(tmp_path, monkeypatch):
     _poison(monkeypatch, ["badpkg"])
     res = run_scan(s["app"], s["snapshot"], s["sha256"], LocalDirFetcher(s["wheels"]))
     assert res.findings[0].verdict == "reachable"
-    assert any(g.kind == "dist_error" and g.dist == "badpkg" for g in res.gaps)
+    assert any(g.kind == "index_error" and g.dist == "badpkg" for g in res.gaps)
     assert res.closure_complete is False

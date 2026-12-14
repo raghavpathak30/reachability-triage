@@ -1,13 +1,13 @@
 import ast
 from pathlib import Path
 
-from .discovery import discover_modules
+from .discovery import discover_modules, drop_shadowed
 from .imports import build_import_table, resolve_reexports
 from .models import DiscoveryReport, ModuleImportTable, UnparsedFile
 
 
 def build_l1_index(repo_root: Path) -> DiscoveryReport:
-    modules = discover_modules(repo_root)
+    modules, shadowed = drop_shadowed(discover_modules(repo_root))
     first_party_roots = {m.dotted_name.split(".")[0] for m in modules}
 
     import_tables: dict[str, ModuleImportTable] = {}
@@ -34,4 +34,5 @@ def build_l1_index(repo_root: Path) -> DiscoveryReport:
         import_tables=import_tables,
         unparsed=unparsed,
         star_import_count=star_import_count,
+        shadowed=shadowed,
     )

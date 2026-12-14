@@ -305,21 +305,21 @@ def test_scan_budget_with_targets_but_no_module_in_closure_is_level4(tmp_path, m
     assert f.evidence["import_chain"] is None
 
 
-def test_bisection_dropped_dist_is_not_level2(tmp_path, monkeypatch):
+def test_dist_that_cannot_be_indexed_is_not_level2(tmp_path, monkeypatch):
     from reachability.scan import combined as cmb
 
     real = cmb.build_repo_index
 
     def fake(root):
         if (root / "lib").exists():
-            raise cmb.IndexBuildError("L1 failed")
+            raise RuntimeError("L1 failed")
         return real(root)
 
     monkeypatch.setattr(cmb, "build_repo_index", fake)
     s = _scan(tmp_path, {("lib", "1.0"): lib_files(LIB_OLD), ("lib", "2.0"): lib_files(LIB_NEW)}, app=NOT_IMPORTED_APP)
     res = _run(s)
     (f,) = res.findings
-    assert any(g.kind == "dist_error" and g.dist == "lib" for g in res.gaps)
+    assert any(g.kind == "index_error" and g.dist == "lib" for g in res.gaps)
     assert f.reason_code != "NOT_IMPORTED_BY_APP_CODE" and f.evidence_level == "no_target_symbol"
 
 

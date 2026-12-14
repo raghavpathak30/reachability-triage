@@ -1,17 +1,20 @@
 import os
+import re
 import shutil
 import tempfile
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from typing import TypeVar
 
-from reachability.index.discovery import EXCLUDED_DIR_NAMES
+from reachability.index.discovery import EXCLUDED_DIR_NAMES, import_rank, module_name
 from reachability.scan.inventory import ScanError
 from reachability.scan.link import compute_link_edges
 from reachability.scan.models import Gap
 from reachability.scan.textsafe import strip_control_line
 from reachability.scan.wheel_extract import preparse_error
-from reachability.triage.index_adapter import IndexBuildError, RepoIndex, build_repo_index
+from reachability.triage.index_adapter import RepoIndex, build_repo_index
 
 # First path components of a wheel that never become part of the combined root.
 SKIPPED_WHEEL_DIRS = frozenset({"tests", "test", "testing", "docs", "doc", "examples", "benchmarks"})
@@ -156,6 +159,9 @@ class CombinedIndex:
     link_seconds: float = 0.0
     link_files_parsed: int = 0
     link_files_skipped: int = 0
+    index_errors: dict[str, str] = field(default_factory=dict)  # dist -> why it could not be indexed
+    app_index_errors: int = 0  # app files that could not be indexed
+    duplicate_names: int = 0  # module names that more than one file has
 
     def close(self) -> None:
         shutil.rmtree(self.root, ignore_errors=True)
@@ -191,20 +197,52 @@ def _make_root(tmp_parent: Path | None) -> Path:
     return root
 
 
-def _place(root: Path, rel: str, src: Path, origin: str, display: str, state: "CombinedIndex") -> None:
-    dest = root / rel
-    if rel.split("/")[0] == "src":
-        state.gaps.append(Gap("excluded_dir", None, f"{display}: a top-level 'src' would change the index root"))
-        return
-    if rel in state.origin:
-        state.gaps.append(
-            Gap("collision", None, f"{display} collides with {state.display[rel]}; first kept")
-        )
-        return
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(src, dest)
-    state.origin[rel] = origin
-    state.display[rel] = display
+@dataclass(frozen=True)
+class _File:
+    rel: str  # path inside the combined root
+    source: Path
+    origin: str  # "app" or the dist name
+    display: str
+
+
+def _select_files(files: list[_File], gaps: list[Gap]) -> tuple[list[_File], int]:
+    """The files that get a place in the combined root, and how many module names had several files.
+
+    The same path twice: the first is kept. Two paths with one module name: the one Python would
+    import is kept, the app's before a wheel's (DECISIONS §42 item 2).
+    """
+    placed: dict[str, _File] = {}
+    by_name: dict[str, list[_File]] = {}
+    for f in files:
+        parts = f.rel.split("/")
+        if parts[0] == "src":
+            gaps.append(Gap("excluded_dir", None, f"{f.display}: a top-level 'src' would change the index root"))
+            continue
+        if f.rel in placed:
+            gaps.append(Gap("collision", None, f"{f.display} collides with {placed[f.rel].display}; first kept"))
+            continue
+        placed[f.rel] = f
+        if not any(_is_excluded(d) for d in parts[:-1]):  # the index never reads the others
+            by_name.setdefault(module_name(PurePosixPath(f.rel))[0], []).append(f)
+    duplicates = 0
+    for name, same in by_name.items():
+        if len(same) == 1:
+            continue
+        duplicates += 1
+
+        def rank(f: _File) -> tuple:
+            misnamed, is_module = import_rank(PurePosixPath(f.rel), name, module_name(PurePosixPath(f.rel))[1])
+            return misnamed, f.origin != "app", is_module, f.rel
+
+        winner = min(same, key=rank)
+        for f in same:
+            if f is winner:
+                continue
+            del placed[f.rel]
+            dist = None if f.origin == "app" else f.origin
+            kind = "collision" if rank(f)[0] else "shadowed_module"
+            gaps.append(Gap(kind, dist, f"{f.display}: module {name!r} is {winner.display}; this file is not analysed"))
+    return list(placed.values()), duplicates
 
 
 def _wheel_first_component_skipped(first: str) -> bool:
@@ -235,40 +273,101 @@ def wheel_top_level_files(tree: Path) -> list[tuple[str, Path]]:
     return out
 
 
-MAX_REBUILDS = 12
-_INDEX_FAILURES = (IndexBuildError, RecursionError, MemoryError)
+class _IndexFailed(Exception):
+    """One index attempt failed; the message is the exception class and text, without the temp root."""
 
 
-def _failure_name(exc: BaseException) -> str:
-    cause = exc.__cause__
-    return type(cause if cause is not None else exc).__name__
+MAX_ERROR_CHARS = 300
 
 
-def _assemble(app_dir: Path, dists: dict[str, Path], tmp_parent: Path | None) -> CombinedIndex:
-    """Copy app modules and the given dists into a fresh root and index it (may raise)."""
+def _describe(exc: BaseException, root: Path | None = None, display: dict[str, str] | None = None) -> str:
+    cause = exc.__cause__ if exc.__cause__ is not None else exc
+    text = str(cause)
+    if root is not None:
+        shown = display or {}
+        text = re.sub(re.escape(str(root)) + r"/?([^\s:'\"]*)", lambda m: shown.get(m.group(1), m.group(1)), text)
+    text = strip_control_line(" ".join(text.split()))
+    if len(text) > MAX_ERROR_CHARS:
+        text = text[:MAX_ERROR_CHARS] + "..."
+    return f"{type(cause).__name__}: {text}" if text else type(cause).__name__
+
+
+def _assemble(files: list[_File], tmp_parent: Path | None) -> CombinedIndex:
+    """Copy the files into a fresh root and index it; any failure is an _IndexFailed."""
     root = _make_root(tmp_parent)
-    gaps: list[Gap] = []
-    state = CombinedIndex(root, None, {}, {}, gaps)  # type: ignore[arg-type]
+    state = CombinedIndex(root, None, {}, {})  # type: ignore[arg-type]
     try:
-        for af in find_app_files(Path(app_dir), gaps):
-            try:
-                err = preparse_error(af.source)
-            except OSError as exc:
-                err = type(exc).__name__
-            if err is not None:
-                gaps.append(Gap("unparsed_file", None, f"app/{af.display}: {err}"))
-                continue
-            _place(root, af.rel_in_root, af.source, "app", f"app/{af.display}", state)
-        for dist in sorted(dists):
-            for name in wheel_dropped_dirs(dists[dist]):
-                gaps.append(Gap("excluded_dir", dist, f"{dist}/{name}: dropped from the combined index"))
-            for rel, src in wheel_top_level_files(dists[dist]):
-                _place(root, rel, src, dist, f"{dist}/{rel}", state)
+        placed, state.duplicate_names = _select_files(files, state.gaps)
+        for f in placed:
+            state.origin[f.rel] = f.origin
+            state.display[f.rel] = f.display
+            dest = root / f.rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(f.source, dest)
         state.index = build_repo_index(root)
+    except Exception as exc:
+        shutil.rmtree(root, ignore_errors=True)
+        raise _IndexFailed(_describe(exc, root, state.display)) from exc
     except BaseException:
         shutil.rmtree(root, ignore_errors=True)
         raise
     return state
+
+
+def _app_files(app_dir: Path, gaps: list[Gap]) -> list[_File]:
+    out = []
+    for af in find_app_files(app_dir, gaps):
+        try:
+            err = preparse_error(af.source)
+        except OSError as exc:
+            err = type(exc).__name__
+        if err is not None:
+            gaps.append(Gap("unparsed_file", None, f"app/{af.display}: {err}"))
+            continue
+        out.append(_File(af.rel_in_root, af.source, "app", f"app/{af.display}"))
+    return out
+
+
+def _dist_files(dist: str, tree: Path, gaps: list[Gap]) -> list[_File]:
+    for name in wheel_dropped_dirs(tree):
+        gaps.append(Gap("excluded_dir", dist, f"{dist}/{name}: dropped from the combined index"))
+    return [_File(rel, src, dist, f"{dist}/{rel}") for rel, src in wheel_top_level_files(tree)]
+
+
+_Unit = TypeVar("_Unit", str, _File)
+
+
+def _isolate(
+    units: list[_Unit], alone: Callable[[_Unit], CombinedIndex], together: Callable[[list[_Unit]], CombinedIndex]
+) -> tuple[CombinedIndex, dict[_Unit, str]]:
+    """The index of every unit that can be indexed, and the error of each one that cannot.
+
+    Each unit is tried alone first. If the rest still fails together, the first unit that breaks
+    the build is found by halving and dropped, until the build works.
+    """
+    bad: dict[_Unit, str] = {}
+    for u in units:
+        try:
+            alone(u).close()
+        except _IndexFailed as exc:
+            bad[u] = str(exc)
+    good = [u for u in units if u not in bad]
+    while True:
+        try:
+            return together(good), bad
+        except _IndexFailed as exc:
+            if not good:
+                raise CombinedIndexError(f"the app cannot be indexed on its own ({exc})") from exc
+            error = str(exc)
+        works, fails = 0, len(good)  # good[:works] builds (or is empty), good[:fails] does not
+        while fails - works > 1:
+            mid = (works + fails) // 2
+            try:
+                together(good[:mid]).close()
+                works = mid
+            except _IndexFailed as exc:
+                fails, error = mid, str(exc)
+        bad[good.pop(fails - 1)] = error
 
 
 def attach_links(state: CombinedIndex) -> None:
@@ -298,50 +397,43 @@ def build_combined(
 def _build_indexed(
     app_dir: Path, dists: dict[str, Path], tmp_parent: Path | None = None
 ) -> CombinedIndex:
-    """Combined index of the app plus every dist; a dist whose files break the index is dropped.
+    """Combined index of the app plus every dist that can be indexed (DECISIONS §42 item 4).
 
-    On failure the dists are bisected (at most MAX_REBUILDS rebuilds); each failing or
-    undecided dist becomes a Gap{dist_error} and the scan continues without it. An app
-    that cannot be indexed on its own is a tool error.
+    A dist, or a file of the app, whose indexing fails becomes a Gap{index_error}; everything
+    else is still indexed. Only an index that fails with no file at all is a tool error.
     """
-    try:
-        return _assemble(app_dir, dists, tmp_parent)
-    except _INDEX_FAILURES as first:
-        first_name = _failure_name(first)
-    rebuilds = 0
-
-    def attempt(subset: list[str]) -> bool:
-        nonlocal rebuilds
-        rebuilds += 1
+    gaps: list[Gap] = []
+    app = _app_files(Path(app_dir), gaps)
+    by_dist: dict[str, list[_File]] = {}
+    errors: dict[str, str] = {}
+    for dist in sorted(dists):
         try:
-            _assemble(app_dir, {d: dists[d] for d in subset}, tmp_parent).close()
-            return True
-        except _INDEX_FAILURES:
-            return False
+            by_dist[dist] = _dist_files(dist, dists[dist], gaps)
+        except OSError as exc:
+            errors[dist] = _describe(exc)
+    bad_files: dict[_File, str] = {}
 
-    if not attempt([]):
-        raise CombinedIndexError(f"the app cannot be indexed on its own ({first_name})")
-    good: list[str] = []
-    bad: list[tuple[str, str]] = []
+    def with_app(names: list[str]) -> CombinedIndex:
+        return _assemble([*app, *(f for n in names for f in by_dist[n])], tmp_parent)
 
-    def search(cands: list[str]) -> None:
-        if not cands:
-            return
-        if rebuilds >= MAX_REBUILDS - 1:  # keep one rebuild for the final index
-            bad.extend((d, "undecided after the rebuild limit") for d in cands)
-            return
-        if attempt(good + cands):
-            good.extend(cands)
-            return
-        if len(cands) == 1:
-            bad.append((cands[0], f"{first_name} while indexing"))
-            return
-        mid = len(cands) // 2
-        search(cands[:mid])
-        search(cands[mid:])
-
-    search(sorted(dists))
-    state = _assemble(app_dir, {d: dists[d] for d in good}, tmp_parent)
-    for dist, why in sorted(bad):
-        state.gaps.append(Gap("dist_error", dist, f"{dist}: dropped from the combined index ({why})"))
+    try:
+        state = with_app(list(by_dist))
+    except _IndexFailed:
+        try:
+            with_app([]).close()
+        except _IndexFailed:
+            base, bad_files = _isolate(
+                app, lambda f: _assemble([f], tmp_parent), lambda files: _assemble(files, tmp_parent)
+            )
+            base.close()
+            app = [f for f in app if f not in bad_files]
+        state, failed = _isolate(list(by_dist), lambda d: _assemble(by_dist[d], tmp_parent), with_app)
+        errors.update(failed)
+    for f, why in bad_files.items():
+        gaps.append(Gap("index_error", None, f"{f.display}: {why}"))
+    for dist, why in sorted(errors.items()):
+        gaps.append(Gap("index_error", dist, f"{dist}: {why}"))
+    state.gaps[:0] = gaps
+    state.index_errors = dict(sorted(errors.items()))
+    state.app_index_errors = len(bad_files)
     return state

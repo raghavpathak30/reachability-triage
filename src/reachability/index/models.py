@@ -59,9 +59,17 @@ class UnparsedFile:
     lineno: int | None
 
 
+@dataclass(frozen=True)
+class ShadowedModule:
+    dotted_name: str
+    file_path: Path       # the file that is not indexed
+    kept: Path            # the file that is
+
+
 @dataclass
 class DiscoveryReport:
     modules: list[ModuleRecord]
     import_tables: dict[str, ModuleImportTable]  # keyed by dotted_name
     unparsed: list[UnparsedFile]
     star_import_count: int
+    shadowed: list[ShadowedModule] = field(default_factory=list)
