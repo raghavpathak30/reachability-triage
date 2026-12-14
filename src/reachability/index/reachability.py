@@ -9,6 +9,7 @@ from .reachability_models import ReachabilityResult, Verdict
 NO_ENTRYPOINTS_REASON = "no entrypoints detected; reachability cannot be determined without an entrypoint"
 LOW_CONFIDENCE_REASON_PREFIX = "reachable only via low-confidence edge(s): "
 OPAQUE_CALL_REASON_PREFIX = "a reachable opaque call ("
+_OPAQUE_IDS = frozenset({"?:<dynamic>", "ext:builtins.eval", "ext:builtins.exec"})
 NAME_ESCAPE_REASON_TEMPLATE = (
     "'{target_symbol}' is referenced by name outside any call position elsewhere in the "
     "repo (e.g. passed as a callback, stored in a container, or reassigned); a confident "
@@ -161,14 +162,16 @@ class ReachabilityBatch:
 
         return self._once("p3", make)
 
-    def _opaque_hit(self) -> str | None:
+    def _opaque_path(self) -> list[CallEdge] | None:
+        """Path to the opaque call to cite: of all reached ones, the first by file, line, column, callee (§43)."""
         paths = self._paths_any()
 
-        def find() -> str | None:
-            # Built exactly as the single-target function did, so a tie between opaque ids
-            # resolves the same way.
-            opaque_ids = {"?:<dynamic>", "ext:builtins.eval", "ext:builtins.exec"}
-            return next((oid for oid in opaque_ids if oid in paths), None)
+        def find() -> list[CallEdge] | None:
+            reached = [e for e in self._edges if e.callee_id in _OPAQUE_IDS and e.caller_id in paths]
+            if not reached:
+                return None
+            cited = min(reached, key=lambda e: (e.file.as_posix(), e.lineno, e.col, e.callee_id))
+            return [*paths[cited.caller_id], cited]
 
         return self._once("opaque", find)
 
@@ -177,7 +180,7 @@ class ReachabilityBatch:
         if not self._entrypoints:
             return
         self._referenced()
-        self._opaque_hit()
+        self._opaque_path()
         self._paths_confident_non_test()
         self._paths_confident_test()
 
@@ -233,16 +236,16 @@ class ReachabilityBatch:
 
         # Step 4: a reachable opaque call (nameless getattr dispatch, eval/exec) makes a
         # NOT_REACHABLE verdict untrustworthy; repo-wide, not scoped to the target.
-        opaque_hit = self._opaque_hit()
-        if opaque_hit is not None:
-            opaque_edge = paths[opaque_hit][-1]
+        opaque_path = self._opaque_path()
+        if opaque_path is not None:
+            opaque_edge = opaque_path[-1]
             return ReachabilityResult(
                 target_module=target_module,
                 target_symbol=target_symbol,
                 verdict=Verdict.UNKNOWN,
-                path=list(paths[opaque_hit]),
+                path=list(opaque_path),
                 reason=(
-                    f"{OPAQUE_CALL_REASON_PREFIX}{opaque_hit}) at {opaque_edge.file}:{opaque_edge.lineno} "
+                    f"{OPAQUE_CALL_REASON_PREFIX}{opaque_edge.callee_id}) at {opaque_edge.file}:{opaque_edge.lineno} "
                     "carries no literal target name, so a not_reachable verdict cannot be trusted"
                 ),
             )

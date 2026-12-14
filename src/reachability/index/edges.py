@@ -305,7 +305,9 @@ def _resolve_attribute_callee(
     return f"?:{attr_node.attr}", ResolutionRule.UNRESOLVED_ATTRIBUTE
 
 
-def _make_edge(caller_id: str, callee_id: str, file: Path, lineno: int, rule: ResolutionRule) -> CallEdge:
+def _make_edge(
+    caller_id: str, callee_id: str, file: Path, lineno: int, col: int, rule: ResolutionRule
+) -> CallEdge:
     return CallEdge(
         caller_id=caller_id,
         callee_id=callee_id,
@@ -313,6 +315,7 @@ def _make_edge(caller_id: str, callee_id: str, file: Path, lineno: int, rule: Re
         file=file,
         lineno=lineno,
         resolution_rule=rule,
+        col=col,
     )
 
 
@@ -362,7 +365,7 @@ def build_module_call_edges(
         else:
             callee_id, rule = "?:<dynamic>", ResolutionRule.DYNAMIC_DISPATCH
 
-        edges.append(_make_edge(caller_node.node_id, callee_id, module_node.file, call.lineno, rule))
+        edges.append(_make_edge(caller_node.node_id, callee_id, module_node.file, call.lineno, call.col_offset, rule))
 
     return edges
 

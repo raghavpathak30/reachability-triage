@@ -1,8 +1,9 @@
-"""Batch parity: compute_reachability_batch vs a frozen verbatim copy of the pre-S1.5 engine.
+"""Batch parity: compute_reachability_batch vs a frozen copy of the pre-S1.5 engine.
 
 The copy below is taken from src/reachability/index/reachability.py at commit 421fd93
 (only the entry-point function is renamed). It imports models/constants and the frozen
-collect_load_referenced_names, never the code under test.
+collect_load_referenced_names, never the code under test. One part is not verbatim: which
+opaque call step 4 cites follows DECISIONS §43.
 """
 
 import sys
@@ -210,16 +211,22 @@ def _frozen_compute_reachability(
     # This is deliberately repo-wide, not scoped to the query target -- see
     # DECISIONS.md for the accepted trade-off this represents.
     opaque_ids = {"?:<dynamic>", "ext:builtins.eval", "ext:builtins.exec"}
-    opaque_hit = next((oid for oid in opaque_ids if oid in paths), None)
-    if opaque_hit is not None:
-        opaque_edge = paths[opaque_hit][-1]
+    # Not verbatim: which call is cited follows DECISIONS §43. The original took the first id of a
+    # string set, which changes with the hash seed.
+    cited = sorted(
+        (e.file.as_posix(), e.lineno, e.col, e.callee_id, i)
+        for i, e in enumerate(edges)
+        if e.callee_id in opaque_ids and e.caller_id in paths
+    )
+    if cited:
+        opaque_edge = edges[cited[0][-1]]
         return ReachabilityResult(
             target_module=target_module,
             target_symbol=target_symbol,
             verdict=Verdict.UNKNOWN,
-            path=paths[opaque_hit],
+            path=paths[opaque_edge.caller_id] + [opaque_edge],
             reason=(
-                f"{OPAQUE_CALL_REASON_PREFIX}{opaque_hit}) at {opaque_edge.file}:{opaque_edge.lineno} "
+                f"{OPAQUE_CALL_REASON_PREFIX}{opaque_edge.callee_id}) at {opaque_edge.file}:{opaque_edge.lineno} "
                 "carries no literal target name, so a not_reachable verdict cannot be trusted"
             ),
         )
@@ -254,7 +261,7 @@ def _frozen_compute_reachability(
     )
 
 
-# ---- frozen verbatim copy ends ----
+# ---- frozen copy ends (verbatim except step 4's choice of call) ----
 
 
 def _targets_for(idx, extra_label_target=None):

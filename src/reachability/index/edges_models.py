@@ -46,6 +46,7 @@ class CallEdge:
     file: Path
     lineno: int
     resolution_rule: ResolutionRule
+    col: int = 0  # column where the call starts; orders calls on one line (DECISIONS §43)
 
     def __post_init__(self) -> None:
         expected = _RULE_CONFIDENCE[self.resolution_rule]
