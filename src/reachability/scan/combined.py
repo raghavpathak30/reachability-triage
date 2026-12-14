@@ -282,7 +282,8 @@ MAX_ERROR_CHARS = 300
 
 def _describe(exc: BaseException, root: Path | None = None, display: dict[str, str] | None = None) -> str:
     cause = exc.__cause__ if exc.__cause__ is not None else exc
-    text = str(cause)
+    # an OSError's text names a local path; its strerror does not
+    text = (cause.strerror or "") if isinstance(cause, OSError) else str(cause)
     if root is not None:
         shown = display or {}
         text = re.sub(re.escape(str(root)) + r"/?([^\s:'\"]*)", lambda m: shown.get(m.group(1), m.group(1)), text)

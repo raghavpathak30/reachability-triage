@@ -276,3 +276,16 @@ def test_verbose_progress_names_each_bad_dist(tmp_path, monkeypatch):
     notes = []
     _scan(tmp_path, monkeypatch, progress=notes.append)
     assert any("badpkg: RuntimeError: cannot index" in n and n.startswith("could not be analysed: ") for n in notes)
+
+
+def test_os_error_text_holds_no_local_path(combine, monkeypatch, tmp_path):
+    real = cmb.shutil.copyfile
+
+    def fake(src, dest):
+        if src.name == "gone.py":
+            raise FileNotFoundError(2, "No such file or directory", str(src))
+        return real(src, dest)
+
+    monkeypatch.setattr(cmb.shutil, "copyfile", fake)
+    c = combine({"main.py": ""}, {"b": {"gone.py": ""}})
+    assert _gaps(c, "index_error") == [("b", "b: FileNotFoundError: No such file or directory")]

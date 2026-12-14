@@ -153,6 +153,7 @@ def run_scan(
     offline: bool = False,
     python: str | None = None,
     progress: Callable[[str], None] | None = None,
+    on_lead: Callable[[str], None] | None = None,
 ) -> ScanResult:
     t0 = clock()
 
@@ -165,6 +166,8 @@ def run_scan(
     inventory = build_inventory(Path(root), member=member, python=python)
     target = inventory.target
     report = build_report(inventory, snapshot)
+    if on_lead is not None and report.lead:
+        on_lead(report.lead)  # known before any fetch or index step, so a later failure cannot hide it
     note("inventory built")
     note(f"target Python {target.version} ({target.source})")
     app_dir = Path(root) / (inventory.app_root or ".")

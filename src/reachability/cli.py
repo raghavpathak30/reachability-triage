@@ -204,25 +204,32 @@ def _scan(args: argparse.Namespace) -> int:
     else:
         fetcher, diff_fetcher = PyPIFetcher(), GitHubDiffFetcher()
     create = cache_dir is not None and not args.offline
-    with shared(lock_dir, create=create) if lock_dir is not None else nullcontext():
-        snapshot, sha = select_snapshot(
-            snapshot_dir, Path(args.snapshot).expanduser() if args.snapshot else None, args.snapshot_sha256
-        )
-        result = run_scan(
-            Path(args.dir),
-            snapshot,
-            sha,
-            fetcher,
-            member=args.member,
-            cache_dir=cache_dir,
-            **_limits(args),
-            offline=args.offline,
-            python=args.python,
-            progress=_progress if args.verbose else None,
-            diff_fetcher=diff_fetcher,
-        )
-    _write_stdout(render_json(result) if args.format == "json" else render_text(result, show_all=args.all))
-    return _exit_code(result, args.fail_on)
+    leads: list[str] = []
+    try:
+        with shared(lock_dir, create=create) if lock_dir is not None else nullcontext():
+            snapshot, sha = select_snapshot(
+                snapshot_dir, Path(args.snapshot).expanduser() if args.snapshot else None, args.snapshot_sha256
+            )
+            result = run_scan(
+                Path(args.dir),
+                snapshot,
+                sha,
+                fetcher,
+                member=args.member,
+                cache_dir=cache_dir,
+                **_limits(args),
+                offline=args.offline,
+                python=args.python,
+                progress=_progress if args.verbose else None,
+                diff_fetcher=diff_fetcher,
+                on_lead=leads.append,
+            )
+        _write_stdout(render_json(result) if args.format == "json" else render_text(result, show_all=args.all))
+        return _exit_code(result, args.fail_on)
+    except Exception:
+        for lead in leads:
+            _progress(lead)
+        raise
 
 
 def main(argv: list[str] | None = None) -> int:
