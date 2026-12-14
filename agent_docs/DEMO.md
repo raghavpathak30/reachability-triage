@@ -60,6 +60,17 @@ GHSA-cg8m-r9f2-5wm2 black 26.5.1: unknown (PATH_TO_UNCONFIRMED_TARGET)
   fix: upgrade black 26.5.1 -> 26.10.1
 ```
 
+### The end of the output
+
+The last two lines of the same file, with the first line shortened here (the real line lists 149 package names; `...` marks what was cut):
+
+```
+fetch budget reached; not fetched: jsonschema, jsonschema-specifications, kubernetes, langchain-classic, ...
+closure incomplete: 153 gaps (see --format json)
+```
+
+This scan did not look at everything. The default budget is 150 distributions, and 149 packages were not fetched. So the findings that are `unknown`, and those in the group "package installed not imported", rest on an incomplete closure. Read them with that in mind. `--max-deps` raises the cap.
+
 The first lines say how many findings are in each group. Of 141 findings, 2 are `reachable`, 17 are `unknown (PATH_TO_UNCONFIRMED_TARGET)`, and 122 are in groups 4 to 6, which the text shows only as counts. `unknown` does not mean safe. It means the scan could not tell. The README explains each group and reason code.
 
 For each `reachable` finding, the lines under it are the call path, one call per line, from the app's code to the function that the fix changed. The `fix:` line says which version removes the advisory.

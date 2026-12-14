@@ -1,6 +1,6 @@
 # reachability-triage
 
-`reachability` is a command-line tool for Python apps. It reads the app's pinned dependencies and matches them against a local snapshot of OSV advisories. For each advisory it fetches the installed wheel and the first fixed wheel, finds the functions that the fix changed, and builds one index of the app plus those wheels. Then it checks whether the app's code has a call path to one of those functions.
+`reachability` is a command-line tool for Python apps. It reads the app's pinned dependencies and matches them against a local snapshot of OSV advisories. For each advisory it fetches the installed wheel and the first fixed wheel, finds candidate functions (those that differ between the two releases, and those the advisory names), and builds one index of the app plus those wheels. Then it checks whether the app's code has a call path to one of those functions.
 
 It is a triage aid. It never says that code is "not reachable". When it finds no path, the answer is `unknown`. It proves nothing about code it cannot see: calls that are computed at run time, code that a framework calls for you, and packages it could not fetch or index. App and wheel source is parsed with Python's `ast` module. It is never imported or run.
 
@@ -11,7 +11,7 @@ pipx install reachability-triage
 uv tool install reachability-triage
 ```
 
-The PyPI package starts with v1.0.0. It needs Python 3.11 or later. `reachability --version` prints the installed version.
+It needs Python 3.11 or later. `reachability --version` prints the installed version.
 
 ## Quickstart
 
@@ -20,7 +20,7 @@ reachability db update
 reachability scan <app dir>
 ```
 
-`db update` downloads the OSV PyPI snapshot into the cache directory. `scan` never downloads a snapshot. It uses the newest one in the cache. If there is none, it stops and tells you to run `db update`.
+`db update` downloads the OSV PyPI snapshot into the cache directory. The first scan of an app is slow, because it downloads wheels: section 42 records first runs from 19 s (ComfyUI) to 302 s (open-webui, default settings) on the author's machine. At most 150 distributions are fetched by default, so a large app ends with "fetch budget reached" and "closure incomplete". That is not an error. `--max-deps` raises the cap. `scan` never downloads a snapshot. It uses the newest one in the cache. If there is none, it stops and tells you to run `db update`.
 
 `scan` needs the network, because it downloads wheels from `pypi.org` and `files.pythonhosted.org`, and fix-commit diffs from `github.com`. It makes no other request. Use `--offline` to forbid all requests.
 
@@ -36,7 +36,7 @@ The text output starts with the snapshot date, the target Python version, and on
 |---|---|---|
 | 1 | reachable | a call path of confident links from the app to a target that the advisory names and the fix changed (`path_proven`) |
 | 2 | reachable only from tests | the same, but the path starts only in test code |
-| 3 | unknown (`PATH_TO_UNCONFIRMED_TARGET`) | the app calls a function that the fix changed, but the advisory does not also name it, so the scan does not claim it is the vulnerable one |
+| 3 | unknown (`PATH_TO_UNCONFIRMED_TARGET`) | the app has a path to a candidate function, but the advisory does not both name it and change it in its fix commit, so the scan does not claim it is the vulnerable one |
 | 4 | module imported by app | the app imports the package; no proven path |
 | 5 | no target symbol | the scan could not pick a function to look for |
 | 6 | package installed not imported | the app's code does not import the package |
@@ -54,7 +54,7 @@ Every finding has one level:
 - `no_target_symbol`: no function could be chosen as a target.
 - `package_installed_not_imported`: no module of the package is in the app's import closure, and no import in the closure points to it.
 
-A confident path to a `medium` target is not `path_proven`. It is `unknown` with `PATH_TO_UNCONFIRMED_TARGET`. Class nodes are never targets.
+A `medium` target is any function that differs between the installed and the first fixed release, or that the advisory names. A confident path to one is not `path_proven`. It is `unknown` with `PATH_TO_UNCONFIRMED_TARGET`. Class nodes are never targets.
 
 ### Reason codes
 
@@ -75,7 +75,7 @@ An `unknown` finding has one reason code. Each code has a fixed sentence in the 
 | `NO_CANDIDATE` | neither the advisory text nor the fix points to a Python function; also used when a wheel was not fetched or could not be indexed |
 | `NO_WHEEL` | the installed version has no wheel; source packages are never built |
 | `SCAN_BUDGET` | the time or size budget ran out before this advisory |
-| `PATH_TO_UNCONFIRMED_TARGET` | the app reaches a function the fix changed, but the advisory does not also name it |
+| `PATH_TO_UNCONFIRMED_TARGET` | the app has a path to a candidate function, but the advisory does not both name and change it in its fix commit |
 
 ### Closure line
 
@@ -95,7 +95,7 @@ An empty list does not prove that nothing unseen imports the package. A package 
 | 1 | something matched `--fail-on`, or a malicious package is listed (unless `--fail-on never`) |
 | 2 | an error; the message is on stderr |
 
-`--fail-on reachable` is the default. It exits 1 for a finding with the verdict `reachable`. `--fail-on reachable-or-tests` also exits 1 for `reachable_only_from_tests`. `--fail-on never` always exits 0, malicious packages included.
+`--fail-on reachable` is the default. It exits 1 for a finding with the verdict `reachable`. `--fail-on reachable-or-tests` also exits 1 for `reachable_only_from_tests`. `--fail-on never` never exits 1, malicious packages included. An error still exits 2.
 
 A malicious-package advisory is listed under "malicious packages" in the text and in `malicious` in the JSON. It is not a reachability finding, and it exits 1 by default.
 
@@ -114,7 +114,7 @@ Other flags of `scan`:
 
 - `--max-deps N`: at most N distributions are fetched (default 150). First-fixed wheels and cache hits count.
 - `--timeout SECONDS`: a cap on the analysis (default 600). It does not cover downloads.
-- `--python X.Y`: the Python version (3.9 to 3.14) for wheel tags and environment markers. The default is the highest version that the lockfile's or `pyproject.toml`'s Python constraint allows, and 3.13 if there is none. The version used is printed in the text header and recorded in the JSON `stats`. The source is always parsed with the Python that runs the scan, so results can differ between Python versions.
+- `--python X.Y`: the Python version (3.9 to 3.14) for wheel tags and environment markers. The platform is always CPython on Linux x86_64. The default is the highest version that the lockfile's or `pyproject.toml`'s Python constraint allows, and 3.13 if there is none. The version used is printed in the text header and recorded in the JSON `stats`. The source is always parsed with the Python that runs the scan, so results can differ between Python versions.
 - `--member <name>`: chooses a member of a `uv.lock` workspace.
 - `--all`: lists every finding in the text output.
 - `--verbose`: progress lines on stderr.
@@ -168,7 +168,7 @@ The project has a corpus of small scan cases with labelled allowed answers, run 
 
 ### Targets, not findings: the dataset comparison
 
-[dataset/v0.1](https://github.com/raghavpathak30/reachability-triage/blob/main/dataset/v0.1/README.md) has 25 advisories with labelled functions. Section 40 compared the targets that the scanner picks with those labels. The comparison ran before the S5 fixes. Only one advisory, lightrag-hku, was run again after them, and it is still not matched by the matching rule of section 40 (section 42, item 7).
+[dataset/v0.1](https://github.com/raghavpathak30/reachability-triage/blob/main/dataset/v0.1/README.md) has 25 advisories with labelled functions. Section 40 compared the targets that the scanner picks with those labels. The comparison ran before the S5 fixes. lightrag-hku is the only advisory that was run again with the method of section 40, and it is still not matched (section 42, item 7). The section 42 scan of private-gpt also matched two of the 25 advisories (section 42, results 5). The labelled symbols were not among the listed targets of either, and both lists were cut at 20: nltk GHSA-x8q7-6c7m-52gw (as in section 40), and Pillow GHSA-254f-3936-288h, scanned at 10.4.0 while the label is for 12.3.0 (in section 40, 1 of its 2 symbols matched).
 
 | measure | result | source |
 |---|---|---|
@@ -184,6 +184,7 @@ These figures describe which function the scanner picks as a target. They do not
 ## Limits
 
 - Python only. The scan reads Python source and nothing else.
+- The scan always picks wheels and evaluates markers for CPython on Linux x86_64, whatever machine runs it. There is no flag to change that (`src/reachability/scan/target.py:31-45`; section 42, item 5).
 - Static analysis. Source is parsed with `ast` and never run. Calls that are computed at run time, code that frameworks call for you, and attribute reads such as `request.form` are not followed. Results can differ between Python versions, because the source is parsed with the Python that runs the scan (section 37).
 - Proven paths are rare. A path is `path_proven` only to a `high` target, and a `high` target needs the advisory to name the function in code form and the fix commit to change it. A path to a `medium` target is never `path_proven`. The scan resolves calls with its own rules plus five link rules; calls it cannot resolve stop a path (section 36, item 4; section 42, results 3).
 - No Poetry app was scanned. `poetry.lock` support is tested on fixtures only (section 38, item 1).
@@ -199,7 +200,7 @@ These figures describe which function the scanner picks as a target. They do not
 
 ## Dataset
 
-[dataset/v0.1](https://github.com/raghavpathak30/reachability-triage/blob/main/dataset/v0.1/README.md) holds 25 PyPI advisories with a fix commit, each with the functions that the fix changes, written as `module:qualname`. It was made to check which functions a reachability scanner picks as targets. One drafter (Claude) and one checker (Raghav) made the labels, and the checker changed none of them. That does not show that the labels are right. Its README has the selection rule, the label schema and the problems found in the advisory data.
+[dataset/v0.1](https://github.com/raghavpathak30/reachability-triage/blob/main/dataset/v0.1/README.md) holds 25 PyPI advisories with a fix commit, each with the functions that hold the vulnerable behaviour, written as `module:qualname`. It was made to check which functions a reachability scanner picks as targets. One drafter (Claude) and one checker (Raghav) made the labels, and the checker changed none of them. That does not show that the labels are right. Its README has the selection rule, the label schema and the problems found in the advisory data.
 
 ## Licence
 

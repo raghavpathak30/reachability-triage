@@ -8,7 +8,7 @@ The version `0.8.0.dev0` was never released.
 
 ## v1.0.0
 
-Date: the date of the git tag. DECISIONS: 39, 40, 42, 43, 44.
+Date: the date of the git tag. DECISIONS: 38, 39, 40, 42, 43, 44.
 
 A command line tool only. The service is gone from `main`.
 

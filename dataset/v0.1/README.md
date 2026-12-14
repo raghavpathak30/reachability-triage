@@ -1,6 +1,6 @@
 # Symbol dataset v0.1
 
-25 PyPI security advisories, each with the Python functions that the fix commit changes. The labels were made to check which functions a reachability scanner picks as targets. They are small in number and were made by one drafter and one checker. Read "How the labels were made" before you rely on them.
+25 PyPI security advisories, each with the Python functions that hold the vulnerable behaviour. The labels were made to check which functions a reachability scanner picks as targets. They are small in number and were made by one drafter and one checker. Read "How the labels were made" before you rely on them.
 
 Files in this folder:
 
@@ -77,7 +77,7 @@ That is one drafter and one checker, with zero changes on check. It does not sho
 
 After the labels were frozen, the targets that the reachability scanner picks for each advisory were compared with the labels. This is a report. No label was changed because of it (`DECISIONS.md` section 40; the run is dated 14 Dec 2026).
 
-This comparison was run on commit `bf5bf98`, before the fixes of unit S5 (`DECISIONS.md` section 42). Only one advisory was run again after S5: lightrag-hku (section 42, item 7). Its result by the matching rule of section 40 is still 0 of 1.
+This comparison was run on commit `bf5bf98`, before the fixes of unit S5 (`DECISIONS.md` section 42). lightrag-hku is the only advisory that was run again with the method of section 40, and it is still not matched (section 42, item 7). The section 42 scan of private-gpt also matched two of the 25 advisories (section 42, results 5). The labelled symbols were not among the listed targets of either, and both lists were cut at 20: nltk GHSA-x8q7-6c7m-52gw (as in section 40), and Pillow GHSA-254f-3936-288h, scanned at 10.4.0 while the label is for 12.3.0 (in section 40, 1 of its 2 symbols matched).
 
 A target matches a label symbol when module and qualname are equal. Nothing else is normalised, except that a package's `__init__` module is the package.
 
