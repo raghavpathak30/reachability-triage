@@ -185,6 +185,9 @@ def test_no_banned_text_in_scan_sources():
     banned = ["import socket", "import subprocess", "import requests", "import urllib", "import http", "importlib", "print("]
     for p in list((SCAN_SRC).glob("*.py")) + [REPO_ROOT / "src" / "reachability" / "cli.py"]:
         text = p.read_text()
+        if p.name == "cli.py":
+            # `--version` reads installed metadata (DECISIONS §39 item 4). It imports no scanned code.
+            text = text.replace("importlib.metadata", "")
         for b in banned:
             assert b not in text, (p, b)
 

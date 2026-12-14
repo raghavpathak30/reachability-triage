@@ -1,6 +1,9 @@
 from pathlib import Path
 
+import packaging
+import pytest
 from packaging.markers import Marker
+from packaging.version import Version
 
 from reachability.scan import inventory
 
@@ -45,6 +48,12 @@ def test_no_private_packaging_import():
     assert "packaging._parser" not in text and "Variable" not in text
 
 
+@pytest.mark.xfail(
+    Version(packaging.__version__) >= Version("26.4"),
+    reason="packaging 26.4 rejects more than 200 nested levels with InvalidRequirement, not RecursionError, so the "
+    "note wrongly blames the version. The entry is still unsupported (test_scan_crafted_input.py). DECISIONS §39.",
+    strict=True,
+)
 def test_deep_marker_still_maps_to_recursion_error_path(scan_root):
     n = 3000
     deep = "(" * n + "python_version >= '3'" + ")" * n
