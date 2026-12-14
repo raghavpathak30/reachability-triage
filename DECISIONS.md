@@ -2104,3 +2104,211 @@ Recorded and committed before any scan. Items 1-7 are not edited after this comm
    - (f) **The other apps.** No count is expected for paperless-ngx, private-gpt or netbox beyond (a)-(c). They are measured, not predicted.
    - (g) **Fix-diff fetches.** A fix diff that GitHub refuses (HTTP 403 or another error) is a network difference, not a regression. Every refused or newly served diff is reported by URL, with any finding that changes because of it.
 7. **Reports.** For each app: exit code; wall time cold and warm; peak RSS; findings per rank group 1-6; reason codes with counts; `closure_complete` and gaps by kind; dists cut by the fetch budget; level-2 findings with a non-empty `possible_unseen_importers`; malicious entries; the summary lead; the first 40 lines of text output. For every `path_proven` and every `PATH_TO_UNCONFIRMED_TARGET` finding: advisory id, dist and version, the full path, the final callee, and the advisory's fix commit URLs with the function names changed in them. Bugs go in Results with their repro as well as in `.agent/backlog.md`, because `.agent/` is not committed. Outputs, exact commands and `SHA256SUMS` go in `~/reachability-research/dogfood-2026-12-15/`.
+
+### Results (14 Dec 2026)
+
+Added after the runs. Items 1-7 above are as committed before any scan, in `0712577`. Outputs, the exact command of every run (`*.time`), scripts, repros, `pip-freeze.txt` and `SHA256SUMS` are in `~/reachability-research/dogfood-2026-12-15/`.
+
+**1. Rules.**
+
+| rule | outcome |
+|---|---|
+| (a) zero `not_reachable` | **Holds** for all 15 output files. The three ComfyUI files are empty, so they show nothing either way. |
+| (b) kill rule | **Open: needs Raghav's check.** Two `path_proven` findings, both in open-webui (item 4). The other apps produced none. |
+| (c) crashes | No traceback. One app (ComfyUI) ended in exit 2 on an internal `RuntimeError` that the CLI catches and prints as one line. It is reported as a bug (item 7, B1). |
+| (d) ComfyUI | **Fails.** Exit 2 instead of 0, no summary lead, no output (B1). Nothing was observed about the unpinned lead or the five pinned `comfy*` packages. |
+| (e) open-webui | **Holds.** The 141 findings and all gaps are identical to the S2b JSON in both the cold and the warm run; exit 1; 2 reachable. Nothing had to be set aside. |
+| (f) other apps | Measured below. Two of the three results are degraded by causes unrelated to the app's own code (item 3). |
+| (g) fix diffs | Item 6. |
+
+**2. Numbers.** Cold-run JSON, except where a row says otherwise. The install is the wheel of item 4 on Python 3.13.18 with `packaging` 26.4 (and the venv's own pip 26.3). `--member` was never needed.
+
+| | paperless-ngx | private-gpt | netbox | ComfyUI | open-webui |
+|---|---|---|---|---|---|
+| exit code (cold / warm / text) | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 2 / 2 / 2 | 1 / 1 / 1 |
+| wall seconds (cold / warm / text) | 174 / 105 / 108 | 182 / 86 / 81 | 93 / 46 / 50 | 17 / 13 / 12 | 264 / 130 / 125 |
+| peak RSS MB (cold / warm) | 379 / 378 | 506 / 503 | 727 / 723 | 271 / 271 | 816 / 817 |
+| findings | 47 | 158 | 1 | no output | 141 |
+| groups 1 to 6 | 0, 0, 0, 0, 47, 0 | 0, 0, 0, 60, 96, 2 | 0, 0, 0, 1, 0, 0 | no output | 2, 0, 17, 80, 33, 9 |
+| reason codes | `NO_CANDIDATE` 37, `NO_FIX_VERSION` 10 | `NO_WHEEL` 95, `LOW_CONFIDENCE_PATH` 60, `NOT_IMPORTED_BY_APP_CODE` 2, `NATIVE_ONLY_CHANGE` 1 | `OPAQUE_CALL` 1 | no output | `LOW_CONFIDENCE_PATH` 80, `NO_FIX_VERSION` 30, `PATH_TO_UNCONFIRMED_TARGET` 17, `NOT_IMPORTED_BY_APP_CODE` 9, `NO_WHEEL` 2, `NATIVE_ONLY_CHANGE` 1 |
+| `closure_complete` (closure gaps) | false (169) | false (16) | false (2) | no output | false (166) |
+| gaps by kind | `dist_error` 121, `budget` 45, `no_wheel` 2, `unparsed_file` 1 | `no_wheel` 15, `fix_commit_unavailable` 4, `unparsed_file` 1 | `unparsed_file` 2 | no output | `budget` 148, `no_wheel` 16, `fix_commit_unavailable` 5, `excluded_dir` 1, `unparsed_file` 1 |
+| dists cut by the fetch budget | 45 | 0 | 0 | no output | 148 |
+| level 2 with unseen importers | 0 | 1 | 0 | no output | 3 |
+| malicious entries | 0 | 0 | 0 | no output | 0 |
+| summary lead | none | none | none | no output | none |
+
+Diagnosis of the ComfyUI failure ran on the same machine during the netbox cold run and possibly later ones, so those wall times may be slightly high. netbox's one finding is GHSA-h2r5-x5m7-3935, social-auth-core 5.2.0. Level-2 findings with unseen importers: private-gpt GHSA-54p9-h82j-f925 multidict 6.7.1 (`aiohttp -> multidict`); open-webui GHSA-27vj-qcqg-25rc fsspec 2025.3.0 (`tokenizers -> huggingface-hub -> fsspec`, `torch -> fsspec`), GHSA-h35f-9h28-mq5c and GHSA-xmj3-9gf7-h52w setuptools 81.0.0 (`ctranslate2 -> setuptools`, `torch -> setuptools`). The dists cut by the budget are named in the `budget` gaps of each JSON; the 45 of paperless-ngx are also in its text output below.
+
+**3. What the numbers do and do not show.**
+   - **paperless-ngx was in effect not analysed.** 121 of its 145 fetched dists, Django and filelock among them, were dropped from the index. One dist, click-plugins, cannot be indexed (B1), and the bisection then gave up on 120 that can (B3). Each of the 145 was indexed alone afterwards: only click-plugins fails. All 37 `NO_CANDIDATE` findings are on django (7) and filelock (30), both dropped. No query ran. The scan still exits 0, as §37 item 5 says a gap does, and the text output never mentions the dropped dists (B4).
+   - **private-gpt lost 95 of its 158 findings to the scanner's fixed target.** The scan always picks wheels for CPython 3.13 on manylinux x86_64 (`src/reachability/scan/wheel_select.py:6`). private-gpt requires Python `==3.11.*` and its lock lists only cp311 wheels for 15 compiled dists, so they are `no_wheel`: pillow (54 findings) and aiohttp (41). This is a design limit, not a crash. Neither the text output nor the finding says that the app's Python version is the cause.
+   - **netbox** was analysed in full apart from two svgwrite files that do not parse. With every requirement pinned to a recent version, one advisory matches.
+   - **No `path_proven` and no `PATH_TO_UNCONFIRMED_TARGET` finding on any of the four new apps.** Both kinds appear only on open-webui, the app the scanner was developed against. For ComfyUI and paperless-ngx that is the effect of the bugs and says nothing about the apps.
+
+**4. `path_proven`, for Raghav's check (rule b).** Not judged here. Function names after a file are read from the diff's hunk headers and its `def`/`class` lines, so a neighbouring function that the commit did not change can appear. Test files are left out (they are in `report.md`). Paths are listed in item 5.
+   - GHSA-3w57-8xmc-8v26, anyio 4.14.0, path P1, final callee `anyio._core._subprocesses:open_process`. Fix: https://github.com/agronholm/anyio/commit/eb562e6462ee46b1904e50b02ce00a858cdeb200: `src/anyio/_core/_subprocesses.py`: open_process
+   - GHSA-w6j9-cwv2-h6wq, pyjwt 2.13.0, path P2, final callee `jwt.api_jwk:PyJWK.__init__`. Fix: https://github.com/jpadilla/pyjwt/commit/8915570a0bfda9f0ff0e34e7fb09bdb9d71580cf: `jwt/api_jwk.py`: __init__, from_dict
+
+   Raghav's check: pending.
+
+**5. `PATH_TO_UNCONFIRMED_TARGET` (17, all open-webui).** Same reading of the function names.
+   - GHSA-5p39-cfhj-2xmp, anyio 4.14.0, path P1, final callee `anyio._core._subprocesses:open_process`. Fix: https://github.com/agronholm/anyio/commit/f1b7301c8264b0d2e8d24a5788fd29e93dea4040: `src/anyio/to_process.py`: process_worker
+   - GHSA-82r6-8w77-94w6, anyio 4.14.0, path P1, final callee `anyio._core._subprocesses:open_process`. Fix: https://github.com/agronholm/anyio/commit/68f58915f82d9be8109ebbbd8f5d70577d43f2ce: `src/anyio/_core/_sockets.py`: idna2008_resolve, connect_tcp, getaddrinfo; `src/anyio/streams/tls.py`: wrap
+   - GHSA-cg8m-r9f2-5wm2, black 26.5.1, path P3, final callee `black:format_str`. Fix: https://github.com/psf/black/commit/ac1f71563aeccf73cf13ece00f231d9d6c66a514: `action/main.py`: read_version_specifier_from_pyproject
+   - GHSA-g6cj-pr64-35w5, cryptography 48.0.1, path P4, final callee `cryptography.fernet:Fernet.__init__`. Fix: https://github.com/pyca/cryptography/commit/53fccd93413a8d7f07d6d8999681f27b75cffa3f: only test files
+   - GHSA-2gx3-rcp4-g85q, pyjwt 2.13.0, path P2, final callee `jwt.api_jwk:PyJWK.__init__`. Fix: https://github.com/jpadilla/pyjwt/commit/ba4853a75fb9676362da17f67d0f64bd18afd4e1: `jwt/jwks_client.py`: __init__, fetch_data, get_jwk_set, get_signing_keys, _get_signing_keys_from_jwk_set, get_signing_key, get_signing_key_from_jwt
+   - GHSA-42vr-xj54-vc7v, pyjwt 2.13.0, path P5, final callee `jwt.api_jwk:PyJWKSet.__init__`. Fix: https://github.com/jpadilla/pyjwt/commit/5fde08a6cf906aa7698de2d6391d88b73006b17b: `jwt/api_jwt.py`: _decode_payload
+   - GHSA-8wjv-2p76-3863, pyjwt 2.13.0, path P2, final callee `jwt.api_jwk:PyJWK.__init__`. Fix: https://github.com/jpadilla/pyjwt/commit/06573692ebcdec8831c3927513b3e87c31fbbb62: `jwt/api_jws.py`: _load
+   - GHSA-9j54-fg26-wv3r, pyjwt 2.13.0, path P6, final callee `jwt.api_jwk:PyJWKSet.from_dict`. Fix: https://github.com/jpadilla/pyjwt/commit/f91ed44dd65baaf457f4b3353ed35e98a753934c: `jwt/api_jws.py`: _verify_signature
+   - GHSA-9v7f-9g4p-ffgj, pyjwt 2.13.0, path P2, final callee `jwt.api_jwk:PyJWK.__init__`. Fix: https://github.com/jpadilla/pyjwt/commit/0a795b8e1f6ef08f634aa7086fc41cc6d5ce3e56: `jwt/jwks_client.py`: _NoRedirectHandler, redirect_request, PyJWKClient, __init__, fetch_data
+   - GHSA-ffc3-869f-jxw9, pyjwt 2.13.0, path P2, final callee `jwt.api_jwk:PyJWK.__init__`. Fix: https://github.com/jpadilla/pyjwt/commit/8b4e233a22206b34ec1186e912e75c0b2396ac07: `jwt/utils.py`: raw_to_der_signature, is_pem_format
+   - GHSA-hxm8-2xgr-2p9m, pyjwt 2.13.0, path P2, final callee `jwt.api_jwk:PyJWK.__init__`. Fix: https://github.com/jpadilla/pyjwt/commit/e6f48401001609a8f99e71fcaf355fb895d508a8: `jwt/api_jws.py`: PyJWS, get_unverified_header, _decode_base64url_segment, _load
+   - GHSA-jwrc-g2q2-pq5p, pyjwt 2.13.0, path P2, final callee `jwt.api_jwk:PyJWK.__init__`. Fix: https://github.com/jpadilla/pyjwt/commit/8b4e233a22206b34ec1186e912e75c0b2396ac07: `jwt/utils.py`: raw_to_der_signature, is_pem_format
+   - GHSA-p4g4-x82p-q773, pyjwt 2.13.0, path P2, final callee `jwt.api_jwk:PyJWK.__init__`. Fix: https://github.com/jpadilla/pyjwt/commit/2798504fa2663364573cf2d1043d8d7fef389499: `jwt/algorithms.py`: HMACAlgorithm, __init__, _is_der_key, prepare_key
+   - GHSA-pxh4-856f-4h89, pyjwt 2.13.0, path P2, final callee `jwt.api_jwk:PyJWK.__init__`. Fix: https://github.com/jpadilla/pyjwt/commit/af8181ca0bec5e6b372fbba9afbe23702b787ceb: `jwt/algorithms.py`: from_jwk, check_key_length
+   - GHSA-r6x4-923q-g947, pyjwt 2.13.0, path P2, final callee `jwt.api_jwk:PyJWK.__init__`. Fix: https://github.com/jpadilla/pyjwt/commit/180783930de91876bc0d601f826a1f2956057291: `jwt/algorithms.py`: prepare_key
+   - GHSA-w2cx-738m-mc7w, pyjwt 2.13.0, path P2, final callee `jwt.api_jwk:PyJWK.__init__`. Fix: https://github.com/jpadilla/pyjwt/commit/801cd128528c62d9b23fcd161d1a2e1c17982f95: `jwt/algorithms.py`: prepare_key
+   - GHSA-x33g-cr3x-6449, pyjwt 2.13.0, path P5, final callee `jwt.api_jwk:PyJWKSet.__init__`. Fix: https://github.com/jpadilla/pyjwt/commit/3cd9ceec33ced359decbad75b413ad668ae6332c: `jwt/algorithms.py`: from_jwk
+
+   Paths, with the call site of each step:
+   - P1: `open_webui.routers.automations:create_new_automation` -> `open_webui.utils.recurrence:validate_rrule` (app/backend/open_webui/routers/automations.py:235) -> `open_webui.utils.recurrence:_get_next_occurrences` (app/backend/open_webui/utils/recurrence.py:131) -> `anyio.to_process:run_sync` (app/backend/open_webui/utils/recurrence.py:107) -> `anyio._core._subprocesses:open_process` (anyio/anyio/to_process.py:151)
+   - P2: `open_webui.main:oauth_backchannel_logout` -> `open_webui.utils.oauth:OAuthManager.handle_backchannel_logout` (app/backend/open_webui/main.py:3055) -> `jwt.api_jwk:PyJWKSet.from_dict` (app/backend/open_webui/utils/oauth.py:2427) -> `jwt.api_jwk:PyJWKSet.__init__` (pyjwt/jwt/api_jwk.py:162) -> `jwt.api_jwk:PyJWK.__init__` (pyjwt/jwt/api_jwk.py:147)
+   - P3: `open_webui.routers.utils:format_code` -> `black:format_str` (app/backend/open_webui/routers/utils.py:33)
+   - P4: `open_webui.routers.apps:preview_app_manifest` -> `open_webui.utils.apps:get_app_encryption_cipher` (app/backend/open_webui/routers/apps.py:73) -> `cryptography.fernet:Fernet.__init__` (app/backend/open_webui/utils/apps.py:156)
+   - P5: `open_webui.main:oauth_backchannel_logout` -> `open_webui.utils.oauth:OAuthManager.handle_backchannel_logout` (app/backend/open_webui/main.py:3055) -> `jwt.api_jwk:PyJWKSet.from_dict` (app/backend/open_webui/utils/oauth.py:2427) -> `jwt.api_jwk:PyJWKSet.__init__` (pyjwt/jwt/api_jwk.py:162)
+   - P6: `open_webui.main:oauth_backchannel_logout` -> `open_webui.utils.oauth:OAuthManager.handle_backchannel_logout` (app/backend/open_webui/main.py:3055) -> `jwt.api_jwk:PyJWKSet.from_dict` (app/backend/open_webui/utils/oauth.py:2427)
+
+**6. Fix-diff fetches (rule g).**
+   - open-webui: GitHub refused the same five pypdf diffs as in the S2b run, HTTP 403, cold and warm: `https://github.com/py-pdf/pypdf/commit/<sha>.diff` for `06593f993789a4b573dd955730c1a7051128bb2a`, `64270258c0eced720f7960aecf8cef31afd39f8d`, `a93fe3a901fd00af38f0a105c3ba7175fa72dcb4`, `ea4ac663133f1b3de1d7a8f2e6fa239802fde79e`, `f176db1a1f7f9af3e472e69a843ef1175653b044`. None is newly served or newly refused, and no finding changed.
+   - private-gpt: four nltk diffs failed with `network error` in the cold run and were served in the warm run: `https://github.com/nltk/nltk/commit/<sha>.diff` for `2a92b71827d754ae8920261e7ed0c4bb283ab2d7`, `30e93eb7b69021293e019042fe0cedb99c95b054`, `34adf1ee425b5c817d2a88c674bac68672e3ab26`, `ae4c5c900a81608026a43bd4ed17ff048c447c8c`. One finding changed because of them: GHSA-53pg-5qp8-mhvr (nltk 3.10.3) has `high` targets in `nltk.corpus.reader.wordnet:Synset` in the warm run and only `medium` targets in the cold run. Its verdict, level and reason code are the same in both. The other 157 findings are identical.
+   - paperless-ngx and netbox: every diff was served; cold and warm findings are identical.
+
+**7. Bugs.** None is fixed here. The repros are in `repro/` of the output directory; `repro/run.sh <empty dir>` runs them with the installed CLI and `repro/output.txt` is what it printed.
+   - **B1. Two files with the same module name break the index; in the app's own code this ends the scan with exit 2.** `build_edge_index` looks symbol tables up by dotted name (`src/reachability/index/edges.py:370-385`), so when two files share a name one file's syntax tree is read against the other's table, and the check at `edges.py:346` raises `RuntimeError: L3 internal inconsistency: no SymbolNode found for FunctionDef`. The scan reports `error: CombinedIndexError: the app cannot be indexed on its own (RuntimeError)`, which names neither file. In ComfyUI `comfy/` has no `__init__.py`, so it is an import root and `comfy/utils.py` becomes `utils`, like `utils/__init__.py`. Repro (`repro/bug1-collision`): `requirements.txt` with `einops`; empty `utils/__init__.py` and `comfy/sub/__init__.py`; `comfy/utils.py` with `def f():` and a body of `print()`. Exit 2. Renaming `comfy/utils.py` to `comfy/helpers.py` gives exit 0. In a dependency the same thing drops that dist: `requirements.txt` with `click-plugins==1.1.1.2`, which ships `click_plugins.py` and `click_plugins/__init__.py`, gives a `dist_error` gap (`repro/bug1-dist`).
+   - **B2. A function defined in a `match` case or an `except*` handler ends the scan the same way.** The symbol walk (`_walk_scope_stmt`, `src/reachability/index/symbols.py`) does not enter those blocks, but the edge walk does. Repro: `m.py` with `match 1:`, `case 1:`, `def c():`, `print()`, each nested in the one before (`repro/bug2-match`; `repro/bug2-exceptstar` for the other). Exit 2. None of the five apps has this shape in its own code. It is the same blind spot as backlog item 1, with a worse effect than that item records.
+   - **B3. One dist that cannot be indexed can drop most of the others.** The bisection stops after `MAX_REBUILDS = 12` (`src/reachability/scan/combined.py:238`) and drops every dist it has not decided. Repro (`repro/bug3_bisect.py`, one bad dist among synthetic ones): 1 dropped of 8, 1 of 20, 14 of 50, 45 of 100, 121 of 145.
+   - **B4. Findings on a dropped dist carry a false message, and the text output hides the drop.** They are `NO_CANDIDATE` with "Neither the advisory text nor the fix points to a Python function." (`src/reachability/scan/reasons.py`), although the dist was never looked at. The text output lists budget cuts but prints dropped dists only as part of "closure incomplete: 169 gaps". Repro: the paperless-ngx scan. Backlog item 9 is the same false message for failed fetches.
+   - **B5 (wording).** Messages print internal placeholder ids as if they were the target, for example "A path to `?:__init__` exists only through calls we could not resolve." Repro: any open-webui or private-gpt `LOW_CONFIDENCE_PATH` finding.
+
+**8. Dataset v0.1 advisories (post-freeze comparison).** Two of the 25 match a pinned package, both in private-gpt. No label changes because of this.
+   - GHSA-x8q7-6c7m-52gw, nltk 3.10.3: `unknown`, `module_imported_by_app`, `LOW_CONFIDENCE_PATH`. Label: `nltk.internals:java`. The label is not among the 20 targets the output lists; the list is cut at 20 (`targets_truncated: true`). All 20 are `medium`, changed between the wheels, not named and not placed in the fix commit: `nltk:demo`; in `nltk.app.chartparser_app`: `ChartComparer.load_chart`, `ChartComparer.save_chart_dialog`, `ChartParserApp.__init__`, `.load_chart`, `.load_grammar`, `.save_chart`, `.save_grammar`, `app`; in `nltk.app.chunkparser_app`: `RegexpChunkApp._grammarcheck`, `._syntax_highlight_grammar`, `.load_grammar`, `.normalize_grammar`, `.show_help`; `nltk.app.collocations_app:CollocationsModel.LoadCorpus.run`; in `nltk.app.concordance_app:ConcordanceSearchModel`: `LoadCorpus.run`, `SearchCorpus.processed_query`, `SearchCorpus.run`; in `nltk.app.nemo_app`: `FindZone.substitute`, `Zone.refresh`.
+   - GHSA-254f-3936-288h, pillow 10.4.0: `unknown`, `no_target_symbol`, `NO_WHEEL`, no targets (the cp311 limit of item 3). Label: `PIL.PdfParser:PdfParser.get_value`, `PIL.PdfParser:PdfParser.read_indirect`.
+
+**9. For the S4b list.** The wheel version `0.7.0.dev0` and the missing `--version` flag (item 4 of the rules), both for the v0.7.0 wheel tested here; S4b-1 on `main` has since addressed them. The bugs of item 7 are still on `main` at `c6ed8a1`: it has the same `src/reachability/index/` and `src/reachability/scan/` files. Poetry input stays tested only on fixtures.
+
+**10. Tests.** Full `pytest`: 1795 passed, 3 skipped, unchanged. `git diff --stat v0.7.0 -- src/ tests/` is empty. The same command against `main` is not: S4b-1 (§39) was merged into local `main` at `c6ed8a1` while these scans ran, so `main` no longer is the v0.7.0 tree this branch started from. The scans used the wheel built from the tag and are not affected.
+
+**11. Default text output, verbatim.**
+
+**paperless-ngx** (all 15 lines)
+
+```text
+advisories as of 2026-12-12
+group 1 reachable: 0
+group 2 reachable only from tests: 0
+group 3 unknown (PATH_TO_UNCONFIRMED_TARGET): 0
+group 4 module imported by app: 0
+group 5 no target symbol: 47 (NO_CANDIDATE 37, NO_FIX_VERSION 10)
+group 6 package installed not imported: 0
+47 advisories matched on pinned packages: 0 reachable, 0 reachable only from tests, 47 unknown
+evidence levels:
+  no_target_symbol: 47
+unknown: 47
+  NO_CANDIDATE: 37
+  NO_FIX_VERSION: 10
+fetch budget reached; not fetched: referencing, regex, requests, rich, rpds-py, safetensors, scikit-learn, scipy, sentence-transformers, setproctitle, setuptools, shellingham, six, sniffio, sqlalchemy, sqlparse, sympy, tantivy, tenacity, threadpoolctl, tika-client, tiktoken, tinytag, tokenizers, tornado, tqdm, transformers, turbohtml, typer, typing-extensions, typing-inspect, typing-inspection, tzlocal, uharfbuzz, uritemplate, urllib3, vine, watchfiles, wcwidth, whitenoise, whoosh-compat, wrapt, yarl, zstandard, zxing-cpp
+closure incomplete: 169 gaps (see --format json)
+```
+
+**private-gpt** (all 18 lines)
+
+```text
+advisories as of 2026-12-12
+group 1 reachable: 0
+group 2 reachable only from tests: 0
+group 3 unknown (PATH_TO_UNCONFIRMED_TARGET): 0
+group 4 module imported by app: 60 (LOW_CONFIDENCE_PATH 60)
+group 5 no target symbol: 96 (NO_WHEEL 95, NATIVE_ONLY_CHANGE 1)
+group 6 package installed not imported: 2 (NOT_IMPORTED_BY_APP_CODE 2)
+158 advisories matched on pinned packages: 0 reachable, 0 reachable only from tests, 158 unknown
+evidence levels:
+  module_imported_by_app: 60
+  no_target_symbol: 96
+  package_installed_not_imported: 2
+unknown: 158
+  LOW_CONFIDENCE_PATH: 60
+  NATIVE_ONLY_CHANGE: 1
+  NOT_IMPORTED_BY_APP_CODE: 2
+  NO_WHEEL: 95
+closure incomplete: 16 gaps (see --format json)
+```
+
+**netbox** (all 13 lines)
+
+```text
+advisories as of 2026-12-12
+group 1 reachable: 0
+group 2 reachable only from tests: 0
+group 3 unknown (PATH_TO_UNCONFIRMED_TARGET): 0
+group 4 module imported by app: 1 (OPAQUE_CALL 1)
+group 5 no target symbol: 0
+group 6 package installed not imported: 0
+1 advisories matched on pinned packages: 0 reachable, 0 reachable only from tests, 1 unknown
+evidence levels:
+  module_imported_by_app: 1
+unknown: 1
+  OPAQUE_CALL: 1
+closure incomplete: 2 gaps (see --format json)
+```
+
+**open-webui** (first 40 of 127 lines)
+
+```text
+advisories as of 2026-12-12
+group 1 reachable: 2
+group 2 reachable only from tests: 0
+group 3 unknown (PATH_TO_UNCONFIRMED_TARGET): 17
+group 4 module imported by app: 80 (LOW_CONFIDENCE_PATH 80)
+group 5 no target symbol: 33 (NO_FIX_VERSION 30, NO_WHEEL 2, NATIVE_ONLY_CHANGE 1)
+group 6 package installed not imported: 9 (NOT_IMPORTED_BY_APP_CODE 9)
+141 advisories matched on pinned packages: 2 reachable, 0 reachable only from tests, 139 unknown
+GHSA-3w57-8xmc-8v26 anyio 4.14.0: reachable (path_proven)
+  app/backend/open_webui/routers/automations.py:235 open_webui.routers.automations:create_new_automation -> open_webui.utils.recurrence:validate_rrule
+  app/backend/open_webui/utils/recurrence.py:131 open_webui.utils.recurrence:validate_rrule -> open_webui.utils.recurrence:_get_next_occurrences
+  app/backend/open_webui/utils/recurrence.py:107 open_webui.utils.recurrence:_get_next_occurrences -> anyio.to_process:run_sync
+  anyio/anyio/to_process.py:151 anyio.to_process:run_sync -> anyio._core._subprocesses:open_process
+  fix: upgrade anyio 4.14.0 -> 4.14.2
+GHSA-w6j9-cwv2-h6wq pyjwt 2.13.0: reachable (path_proven)
+  app/backend/open_webui/main.py:3055 open_webui.main:oauth_backchannel_logout -> open_webui.utils.oauth:OAuthManager.handle_backchannel_logout
+  app/backend/open_webui/utils/oauth.py:2427 open_webui.utils.oauth:OAuthManager.handle_backchannel_logout -> jwt.api_jwk:PyJWKSet.from_dict
+  pyjwt/jwt/api_jwk.py:162 jwt.api_jwk:PyJWKSet.from_dict -> jwt.api_jwk:PyJWKSet.__init__
+  pyjwt/jwt/api_jwk.py:147 jwt.api_jwk:PyJWKSet.__init__ -> jwt.api_jwk:PyJWK.__init__
+  fix: upgrade pyjwt 2.13.0 -> 2.14.0
+GHSA-5p39-cfhj-2xmp anyio 4.14.0: unknown (PATH_TO_UNCONFIRMED_TARGET)
+  app/backend/open_webui/routers/automations.py:235 open_webui.routers.automations:create_new_automation -> open_webui.utils.recurrence:validate_rrule
+  app/backend/open_webui/utils/recurrence.py:131 open_webui.utils.recurrence:validate_rrule -> open_webui.utils.recurrence:_get_next_occurrences
+  app/backend/open_webui/utils/recurrence.py:107 open_webui.utils.recurrence:_get_next_occurrences -> anyio.to_process:run_sync
+  anyio/anyio/to_process.py:151 anyio.to_process:run_sync -> anyio._core._subprocesses:open_process
+  fix: upgrade anyio 4.14.0 -> 4.14.2
+GHSA-82r6-8w77-94w6 anyio 4.14.0: unknown (PATH_TO_UNCONFIRMED_TARGET)
+  app/backend/open_webui/routers/automations.py:235 open_webui.routers.automations:create_new_automation -> open_webui.utils.recurrence:validate_rrule
+  app/backend/open_webui/utils/recurrence.py:131 open_webui.utils.recurrence:validate_rrule -> open_webui.utils.recurrence:_get_next_occurrences
+  app/backend/open_webui/utils/recurrence.py:107 open_webui.utils.recurrence:_get_next_occurrences -> anyio.to_process:run_sync
+  anyio/anyio/to_process.py:151 anyio.to_process:run_sync -> anyio._core._subprocesses:open_process
+  fix: upgrade anyio 4.14.0 -> 4.14.2
+GHSA-cg8m-r9f2-5wm2 black 26.5.1: unknown (PATH_TO_UNCONFIRMED_TARGET)
+  app/backend/open_webui/routers/utils.py:33 open_webui.routers.utils:format_code -> black:format_str
+  fix: upgrade black 26.5.1 -> 26.10.1
+GHSA-g6cj-pr64-35w5 cryptography 48.0.1: unknown (PATH_TO_UNCONFIRMED_TARGET)
+  app/backend/open_webui/routers/apps.py:73 open_webui.routers.apps:preview_app_manifest -> open_webui.utils.apps:get_app_encryption_cipher
+  app/backend/open_webui/utils/apps.py:156 open_webui.utils.apps:get_app_encryption_cipher -> cryptography.fernet:Fernet.__init__
+  fix: upgrade cryptography 48.0.1 -> 50.0.0
+GHSA-2gx3-rcp4-g85q pyjwt 2.13.0: unknown (PATH_TO_UNCONFIRMED_TARGET)
+```
+
+**ComfyUI**: no stdout. stderr:
+
+```text
+error: CombinedIndexError: the app cannot be indexed on its own (RuntimeError)
+```
