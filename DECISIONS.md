@@ -2346,3 +2346,108 @@ Added after the code. Items 1-7 above are as recorded before it.
 4. **Packaging 26.4.** The `wheel` job found a defect that v0.7.0 has too. From 26.4, `packaging` rejects a marker nested more than 200 levels with `InvalidRequirement`, where 26.3 hit `RecursionError`. The requirements line is still `unsupported` with the right name, and the scan goes on, but its note says "version '1.0' is not valid PEP 440" instead of "marker is nested too deeply". The fix is in `scan/inventory.py`, which this unit does not touch, so it is open. `tests/scan/test_s4a_markers.py` marks it as a strict expected failure from 26.4 on, so the fix will show. `tests/scan` on the installed wheel with 26.4: 1331 passed, 2 skipped, 1 expected failure. One test pinned `packaging.__version__ == "26.3"`; that line is gone.
 5. **`importlib` in `cli.py`.** `tests/scan/test_s1_invariants.py` bans the word in scan sources, so that no scanned code is ever imported. `importlib.metadata` in `cli.py` is now its one exception.
 6. **Not run.** Neither workflow has run on GitHub, and nothing was uploaded to TestPyPI or PyPI. The package metadata has no description until the README is rewritten in S4b-2.
+
+## 40. Dataset v0.1: scanner targets vs labels (14 Dec 2026)
+
+Recorded before the scanner's targets were computed for any of the 25 advisories. Items 1-5 are not edited after the run starts; the run goes in Results below. Report only: nothing under `src/` or `tests/`, no label, and neither `SELECTION.md` nor `replacements.json` changes because of it. The labels are read with `git show 6dee9c8c72db11a7fa28243febaae27e8fd9238c:dataset/v0.1/...` (branch `dataset-v0.1`, not merged). `SELECTION.md` "Blinding" allows this comparison now that all 25 are frozen.
+
+1. **Method.** No synthetic app and no `run_scan`: a script calls the scanner's own unchanged functions, in the order `step()` in `src/reachability/scan/pipeline.py` uses them. `run_scan` takes the fixed version from the record, and the label's versions can differ from the record's, so it cannot be told to compare the label's two versions. Rows are numbered by the order of `selection.json`; keras, reserve 1, takes position 12. For each advisory:
+   a. `load_snapshot` on `osv-pypi-2026-12-12.zip` (sha256 `465c2bcd46e4e8f90b41d8d6e23f218394f82796c547f1fcf9db156948964faa`), passed explicitly.
+   b. The record ids: `build_report(build_inventory(dir), snapshot)` on a directory holding only `requirements.txt` with `package==affected_version`, then the match that contains the advisory's id. Its ids (the GHSA record and any alias records, such as PYSEC, that match that version) are what a scan would read. If nothing matches, the GHSA record alone is used and the row says that a real scan would not report the advisory. The match's own `fixed_in` is recorded when it differs from the label's `fixed_version`, but the label's version is used.
+   c. `fetch_dist` with `PyPIFetcher` for `affected_version` and `fixed_version` of the label's `package` (sha256 from PyPI checked, the scanner's 100 MB and time caps unchanged). If either is not fetched, the advisory has no target, as in a scan.
+   d. `usable_commits` on the records from (b), not the label's `fix_commits`; each diff through `DiffStore` with `GitHubDiffFetcher`.
+   e. `build_combined` with an empty app and the affected wheel; `symbols_from_tables` on its modules; `symbols_from_tree` on the fixed wheel; `diff_symbols`; `named_names` on summary and details; `fix_changed`; `resolve_targets`. "Targets" below means the list `resolve_targets` returns, after its cap of 20 (`MAX_TARGETS`), because that list is all a scan uses. "High" is its `confidence == "high"` (§31 item 1).
+   f. A wheel fetch that raised, or a diff that failed with a timeout, a network error, HTTP 429 or HTTP 5xx, is tried at most 3 times, 20 s apart. Other failures (403, 404, size cap) are final. Every diff that stays unavailable is listed with the advisories it affects.
+   Scripts, in `~/reachability-research/d2-2026-12-14/scripts/`: `d2_compare.py` (sha256 `ae7ffce5bcf059b7b7308f641661f8a9ca2eecb1010ad2d10117780eeb9ccbaf`) and `check_harness.py` (sha256 `8b5e42076ce821cb7f06663e36a297259e48a17a34909fbba0ab0e74915c5204`). `check_harness.py` ran before this commit, offline, on the §4 eval rows of the miniature lane, none of which is in the dataset: for all 8 findings that have targets the script gives the same targets as `run_scan`, in the same order with the same confidence (1 of the 8 has a high target).
+2. **Matching.** A target matches a label symbol when module and qualname are equal after one normalisation: a package's `__init__` module is the package (`pkg.__init__` = `pkg`). Nothing else is normalised.
+3. **Metrics**, per advisory and in total.
+   - *Label recall*: label symbols that appear among all targets, divided by label symbols. The total pools the symbols of the 24 `symbol` labels. The mean of the 24 per-advisory values, and the number of advisories with all, some and none matched, are given next to it.
+   - *High-target precision*: high targets that are label symbols, divided by high targets. The total pools the high targets of all 25 rows. With no high target it is "n/a" for that advisory, not 0 or 1.
+   - *Any high target*: yes or no.
+   - *No target at all*: yes or no. For the one `no_python_symbol` label, yes is the agreeing answer.
+   - The totals include every row, the special cases of item 4 too. No row is dropped, and no total without them replaces these.
+4. **Special cases expected before the run.** Each gets its own line in Results.
+   a. *Nested functions*: lightrag (#20) `create_document_routes.<locals>.upload_to_input_dir`, datasets (#24) `FolderBasedBuilder._generate_examples.<locals>.set_feature`, keras (#12) `functional_from_config.<locals>.process_layer`. The scanner does name nested functions, but it joins the names with a dot and writes no `<locals>` (`src/reachability/index/symbols.py:115`). So under item 2 these three can never match, whatever the scanner finds. That is a difference in spelling, not evidence that the scanner missed them.
+   b. *pgadmin4 (#3)*: the label is `pgadmin.authenticate:login`, from the import root `site-packages/pgadmin4/`. The scanner names modules by their path in the wheel, so it can only say `pgadmin4.pgadmin.authenticate:login`. It can never match either, for the same kind of reason.
+   c. For these four symbols only, Results also says whether the scanner's own spelling (the same name without `<locals>.`, or with the `pgadmin4.` prefix) is among the targets and whether it is high. This is a diagnostic: it is not a match and is in no total.
+   d. *backend.ai (#14)*: the code ships in the `backend.ai-manager` dist. The label's evidence says the dist `backend.ai` has no 25.x release, so no wheel can be fetched and there will be no target.
+   e. *blender-mcp (#21)*, the `no_python_symbol` label: the vulnerable `addon.py` is not in the wheel. Any target the scanner gives comes from other changes in the release.
+   f. *lightrag (#20)*: the label's evidence says the advisory's range ends before the labelled 1.3.9, so a real scan of 1.3.9 is expected not to report it at all.
+   g. *picklescan (#11)*: the fix only adds entries to a module-level dict, so the labelled function is unchanged and no fix commit can make it high.
+   h. *pypdf (#2, #13)*: github.com may refuse the `.diff` with HTTP 403 (§31 item 3), which leaves no high target.
+5. **For every label symbol not matched**, Results says why, from the same run: not in the installed index; in the index but neither changed in the release nor named; or a candidate cut by the cap of 20. These reasons are read off the run and change no metric.
+
+### Results (14 Dec 2026)
+
+Added after the run. Items 1-5 above are as committed in `bf5bf98`, before it. One run on that commit, Python 3.13.18, `packaging` 26.3, 25 of 25 rows, no row raised an error. `git diff main -- src/ tests/` is empty. Outputs, scripts and `SHA256SUMS` are in `~/reachability-research/d2-2026-12-14/` (`outputs/results.json` sha256 `eb0affd9d317e18149f051e024d63b3ce83360bdcc5d34fe3b58a3839f3e07f7`). No wheel was built, installed, imported or run.
+
+**Totals** (all 25 rows, special cases included)
+
+| metric | result |
+|---|---|
+| label recall, all symbols pooled | 23 of 38 (60.5%) |
+| label recall, mean of the 24 advisories | 53.1% |
+| advisories with all / some / none of their label symbols matched | 12 / 2 / 10 of 24 |
+| high-target precision | 11 of 12 (91.7%) |
+| advisories with a high target | 8 of 25 |
+| advisories with no target at all | 6 of 25 |
+| `no_python_symbol` label where the scanner also gives no target | 1 of 1 |
+
+The sample is small: the 12 high targets come from 8 advisories.
+
+**Table.** High targets are given by qualname, and "other targets" as a count, because 11 lists reach the cap of 20; `outputs/table_full.md` names every one. "(cap)" means the list was cut at 20.
+
+| # | id | package | label symbols | high targets | other targets | matches | notes |
+|---|---|---|---|---|---|---|---|
+| 1 | GHSA-7r7x-gjvr-448g | open-webui | `open_webui.routers.files:process_uploaded_file` | none | 0 | 0/1 | affected wheel is 152 MB, over the 100 MB cap: not fetched, no target |
+| 2 | GHSA-996q-pr4m-cvgq | pypdf | `pypdf.generic._data_structures:TreeObject.children` | none | 8 | 1/1 | changed by the fix commit, not named |
+| 3 | GHSA-7w6r-748w-mh52 | pgadmin4 | `pgadmin.authenticate:login` | none | 20 (cap) | 0/1 | spelling (item 4b); the scanner's `pgadmin4.pgadmin.authenticate:login` is a target, not high |
+| 4 | GHSA-x8q7-6c7m-52gw | nltk | `nltk.internals:java` | none | 20 (cap) | 0/1 | named and changed, cut by the cap of 20; not high because the fix hunk is not in the 3.10.4 wheel as committed |
+| 5 | GHSA-h47f-gmjp-m7rr | compliance-trestle | `trestle.core.remote.security:URLSecurityValidator.validate_url`, `trestle.core.remote.security:URLSecurityValidator._check_blocked_networks`, `trestle.core.remote.security:URLSecurityValidator._block_private_ip`, `trestle.core.remote.security:URLSecurityValidator._check_metadata_endpoints` | `URLSecurityValidator.validate_url` | 19 (cap) | 1/4 | the other 3 are changed by the fix commit but not named, and were cut by the cap |
+| 6 | GHSA-xch3-2f9x-wh9f | mlflow | `mlflow.sagemaker:push_image_to_ecr` | none | 20 (cap) | 0/1 | changed by the fix commit but not named; cut by the cap |
+| 7 | GHSA-fr3h-cpq2-9496 | mail-parser | `mailparser.utils:write_attachments`, `mailparser.utils:write_sample` | `write_attachments`, `write_sample` | 2 | 2/2 |  |
+| 8 | GHSA-jr27-m4p2-rc6r | pyasn1 | `pyasn1.codec.ber.decoder:SingleItemDecoder.__call__` | none | 11 | 1/1 | changed by the fix commit, not named |
+| 9 | GHSA-v92g-xgxw-vvmm | Mako | `mako.template:Template.__init__` | `Template.__init__` | 1 | 1/1 |  |
+| 10 | GHSA-fjr4-x663-mwxc | GitPython | `git.diff:Diffable.diff`, `git.index.base:IndexFile.diff` | `Diffable.diff` | 2 | 2/2 | `IndexFile.diff` is changed by the fix commit but not named |
+| 11 | GHSA-x696-vm39-cp64 | picklescan | `picklescan.scanner:_build_scan_result_from_raw_globals` | none | 0 | 0/1 | only a module-level dict changed (item 4g) |
+| 12 | GHSA-48g7-3x6r-xfhp | keras | `keras.src.saving.serialization_lib:_retrieve_class_or_fn`, `keras.src.models.functional:functional_from_config.<locals>.process_layer` | none | 20 (cap) | 0/2 | both changed in the release and cut by the cap; `process_layer` also differs in spelling (item 4a) |
+| 13 | GHSA-jr96-gvgh-j3r4 | pypdf | `pypdf._reader:PdfReader.get_object`, `pypdf._reader:PdfReader._read_standard_xref_table` | none | 20 (cap) | 2/2 | fix diff refused, HTTP 403 |
+| 14 | GHSA-ww28-4m4v-cq4j | backend.ai | `ai.backend.manager.services.auth.service:AuthService.signup` | none | 0 | 0/1 | no such release on PyPI (HTTP 404), no target |
+| 15 | GHSA-4mvj-m6j5-pmf7 | unstructured | `unstructured.partition.auto:file_and_type_from_url`, `unstructured.partition.html.partition:HtmlPartitionerOptions.html_text`, `unstructured.partition.md:partition_md` | `file_and_type_from_url`, `partition_md` | 10 | 3/3 | `html_text` is changed by the fix commit but not named |
+| 16 | GHSA-2f54-p244-32q6 | open-webui | `open_webui.tools.knowledge_fs:build_matcher` | none | 0 | 0/1 | affected wheel is 152 MB, over the 100 MB cap: not fetched, no target |
+| 17 | GHSA-94p4-4cq8-9g67 | GitPython | `git.remote:Remote.create`, `git.objects.submodule.base:Submodule.add` | `Submodule.add`, `Remote.create` | 8 | 2/2 |  |
+| 18 | GHSA-69f9-5gxw-wvc2 | aiohttp | `aiohttp.http_parser:_is_supported_upgrade`, `aiohttp.http_parser:HttpParser.parse_headers`, `aiohttp.http_parser:HttpRequestParser._is_chunked_te` | none | 20 (cap) | 3/3 | all 3 are changed by the fix commit, not named |
+| 19 | GHSA-8jhr-wpcm-hh4h | label-studio | `label_studio.projects.views:upload_example_using_config` | `playground_replacements`, `upload_example_using_config` | 18 (cap) | 1/1 | the wrong high target is `playground_replacements`, a helper the fix also deletes |
+| 20 | GHSA-v9w6-9hq9-33ch | lightrag-hku | `lightrag.api.routers.document_routes:create_document_routes.<locals>.upload_to_input_dir` | none | 0 | 0/1 | the index build fails on this wheel and the scanner drops it, no target |
+| 21 | GHSA-4h8q-hh2j-755w | blender-mcp | none (`no_python_symbol`) | none | 0 | 0/0 | `no_python_symbol`; no target, so it agrees |
+| 22 | GHSA-33xw-247w-6hmc | bentoml | `_bentoml_impl.server.app:ServiceAppFactory.api_endpoint` | none | 2 | 1/1 | not high: the fix hunks are not in the 1.4.3 wheel as committed |
+| 23 | GHSA-254f-3936-288h | Pillow | `PIL.PdfParser:PdfParser.get_value`, `PIL.PdfParser:PdfParser.read_indirect` | `PdfParser.get_value` | 19 (cap) | 1/2 | `read_indirect` is changed by the fix commit but not named, and was cut by the cap |
+| 24 | GHSA-379c-qx7v-6h59 | datasets | `datasets.packaged_modules.folder_based_builder.folder_based_builder:FolderBasedBuilder._generate_examples.<locals>.set_feature` | none | 20 (cap) | 0/1 | changed by the fix commit but not named; cut by the cap; also differs in spelling (item 4a) |
+| 25 | GHSA-x8c6-gj59-6rx8 | libp2p | `libp2p.crypto.rsa:RSAPublicKey.__init__`, `libp2p.crypto.rsa:RSAPublicKey.from_bytes` | none | 20 (cap) | 2/2 | `from_bytes` is changed by the fix commit but not named; the hunk for `__init__` is not in the 0.2.3 wheel |
+
+**Why 15 label symbols are not matched** (item 5)
+
+- **Cut by the cap of 20: 9** (nltk 1, compliance-trestle 3, mlflow 1, keras 2, Pillow 1, datasets 1). Each was a candidate, because the release changed it. 7 of the 9 are changed by the advisory's own fix commit (all but nltk's `java` and keras's `_retrieve_class_or_fn`). `resolve_targets` puts high targets first and then sorts by kind of change and module name (`src/reachability/scan/targets.py:291-293`), so a function the fix commit changed but the text does not name has no priority over any other release change. The same order also means that some matches in capped lists (pypdf #13, aiohttp, libp2p) depend on module names.
+- **No wheel: 3.** Both open-webui rows (0.9.6 and 0.10.2, 152 MB each, cap 100 MB) and backend.ai (no such release).
+- **Dist dropped: 1** (lightrag, below).
+- **Spelling only: 1** (pgadmin4, below).
+- **Neither changed nor named: 1** (picklescan, below).
+
+Of the 23 matched symbols, 11 are high. 8 of the other 12 are changed by the fix commit but the text does not name them in the form §31 item 2 asks for. The last 4 are not attributed to the fix commit: 2 in pypdf #13 (HTTP 403), and bentoml `api_endpoint` and libp2p `RSAPublicKey.__init__`, whose hunks are not in the fixed wheel as they were committed (§31 residual limit (c)).
+
+**The one wrong high target** is label-studio's `playground_replacements`. The advisory names it and the fix deletes it, but it is a helper of the vulnerable view, and the label leaves it out for that reason.
+
+**Special cases** (item 4; none is a match)
+
+- *lightrag (#20), 4a and 4f*: the spelling was not what decided this row. The 1.3.9 wheel has both `lightrag/llm.py` and `lightrag/llm/__init__.py`, which give the same module name; the index build stops with "L3 internal inconsistency: no SymbolNode found", and the scanner drops the whole dist with a `dist_error` gap. So there is no target in any spelling. This is a scanner defect, not fixed here. As expected, a real scan would not report the advisory for 1.3.9: the record says fixed in 1.3.8.
+- *datasets (#24), 4a*: `FolderBasedBuilder._generate_examples.set_feature` is not among the targets in the scanner's spelling either. The fix commit changes it; the cap cut it.
+- *keras (#12), 4a*: the same for `functional_from_config.process_layer`.
+- *pgadmin4 (#3), 4b*: the scanner's `pgadmin4.pgadmin.authenticate:login` is among the targets, not high. This is the only one of the four where the spelling alone decides.
+- *backend.ai (#14), 4d*: PyPI answers 404 for 25.15.5 and 25.15.6 of this dist. No target.
+- *blender-mcp (#21), 4e*: no target; the release changes no function in the wheel. The record's PACKAGE repo is `ahujasid/mcp-for-blender` and the commit URL says `ahujasid/blender-mcp`, so the scanner has no usable fix commit for it.
+- *picklescan (#11), 4g*: no target at all, because the release changes no function and the text does not name the labelled one.
+- *pypdf (#2, #13), 4h*: the diff for #2 was served and the one for #13 was refused.
+
+**Fix diffs.** 24 requested, 23 obtained. One failed: `py-pdf/pypdf@68a0e5046cc9e14a6c24a21a713f3c7fbde18b4b`, HTTP 403, which affects GHSA-jr96-gvgh-j3r4 (#13) only: both its label symbols match, and neither can be high. No diff was requested for #1, #14 and #16 (no wheel) or #21 (no usable commit).
+
+**Versions.** For the 24 advisories a real scan matches, the record's first fixed version is the label's `fixed_version`.
