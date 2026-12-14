@@ -279,6 +279,9 @@ def _parse_requirement_line(line: str, rel: str, lineno: int, target: TargetPyth
         )
     except ValueError as exc:  # InvalidRequirement and a bare ValueError alike
         salvage = _EQ_PIN.match(req_text)
+        # packaging 26.4 refuses a marker nested past 200 levels with this message, after it has accepted the version.
+        if salvage and str(exc).startswith("Marker expression is nested"):
+            return _unsupported(rel, lineno, line, MARKER_TOO_DEEP, canonicalize_name(salvage.group(1)))
         if salvage:
             return _unsupported(
                 rel,
