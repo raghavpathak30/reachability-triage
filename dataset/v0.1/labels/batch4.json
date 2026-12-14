@@ -1,0 +1,96 @@
+[
+  {
+    "id": "GHSA-2f54-p244-32q6",
+    "package": "open-webui",
+    "affected_version": "0.10.2",
+    "fixed_version": "0.11.0",
+    "fix_commits": [
+      "https://github.com/open-webui/open-webui/commit/3ab2026262ef6f09810e4d235c5f9a9cb903e595"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "open_webui.tools.knowledge_fs:build_matcher"
+    ],
+    "evidence": "build_matcher (backend/open_webui/tools/knowledge_fs.py:54) compiles a user-chosen pattern with the backtracking re engine (:63) and returns a matcher that runs it on every line with no time limit (:66). The fix switches to the regex module with a per-call timeout budget inside the same function (3ab2026, :92-114) and wraps kb_exec in that budget. The returned lambda does the matching; it has no usable name, so the function that builds it is labelled. Callers such as _kb_grep (:658, call at :683) are not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-94p4-4cq8-9g67",
+    "package": "GitPython",
+    "affected_version": "3.1.54",
+    "fixed_version": "3.1.55",
+    "fix_commits": [
+      "https://github.com/gitpython-developers/GitPython/commit/863417457a0633db7ea5aed4fd01e0b291a41162",
+      "https://github.com/gitpython-developers/GitPython/commit/8ac5a30519b6f4af85398b9b9d7064ff4d452da2"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "git.remote:Remote.create",
+      "git.objects.submodule.base:Submodule.add"
+    ],
+    "evidence": "Remote.create (git/remote.py:785) passes the caller's URL through Git.polish_url with variable expansion on (:811), so ${SECRET} in a URL is expanded and written to .git/config. Submodule.add (git/objects/submodule/base.py:442) does the same (:611). The fix passes expand_vars=False in both places (8634174). 8ac5a30 is the earlier fix for GHSA-rwj8-pgh3-r573: it added the expand_vars parameter to Git.polish_url and guarded only Repo.clone_from; it is linked as the root-cause reference and its symbols are not labelled here. Repo.create_remote and the Remote.add alias only call Remote.create and are not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-69f9-5gxw-wvc2",
+    "package": "aiohttp",
+    "affected_version": "3.13.2",
+    "fixed_version": "3.13.3",
+    "fix_commits": [
+      "https://github.com/aio-libs/aiohttp/commit/32677f2adfd907420c078dda6b79225c6f4ebce0"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "aiohttp.http_parser:_is_supported_upgrade",
+      "aiohttp.http_parser:HttpParser.parse_headers",
+      "aiohttp.http_parser:HttpRequestParser._is_chunked_te"
+    ],
+    "evidence": "In the pure-Python parser, _is_supported_upgrade (aiohttp/http_parser.py:239), HttpParser.parse_headers (:505, Content-Encoding check at :552) and HttpRequestParser._is_chunked_te (:672) lower-cased header values before comparing them, and str.lower() maps some non-ASCII characters to ASCII, so a smuggled value could match 'chunked' or 'websocket'. The fix checks isascii() first in all three (32677f2). The same commit changes the C parser in _http_parser.pyx; that is compiled code with no Python symbol, and the advisory says only the pure-Python parser (AIOHTTP_NO_EXTENSIONS or no C extensions) is affected.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-8jhr-wpcm-hh4h",
+    "package": "label-studio",
+    "affected_version": "1.17.0",
+    "fixed_version": "1.18.0",
+    "fix_commits": [
+      "https://github.com/HumanSignal/label-studio/commit/97db9e7b16783e1f6052eb432a6f014f80ef268d"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "label_studio.projects.views:upload_example_using_config"
+    ],
+    "evidence": "upload_example_using_config (label_studio/projects/views.py:40) builds sample task data from the posted label_config and returns it as an HttpResponse with the default text/html content type (:57), so script in the config is reflected into the page. The fix deletes the view and its route upload-example/ (97db9e7, views.py and projects/urls.py). playground_replacements (:31) is a helper it calls and is not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-v9w6-9hq9-33ch",
+    "package": "lightrag-hku",
+    "affected_version": "1.3.9",
+    "fixed_version": "1.4.0",
+    "fix_commits": [
+      "https://github.com/HKUDS/LightRAG/commit/60777d535b719631680bcf5d0969bdef79ca4eaf"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "lightrag.api.routers.document_routes:create_document_routes.<locals>.upload_to_input_dir"
+    ],
+    "evidence": "upload_to_input_dir is the upload route handler defined inside create_document_routes (lightrag/api/routers/document_routes.py:967, enclosing function at :937). It joined input_dir with the client's file.filename (:986-1000), so '../' in the name wrote outside the directory. The fix adds sanitize_filename and uses the cleaned name (60777d5). The advisory's range says fixed in 1.3.8 and its text says 'up to 1.3.8', but 1.3.8 (uploaded 2025-06-05) and 1.3.9 (2025-06-24) both predate the fix commit (2025-06-27), and the v1.3.9 tag has no sanitize_filename; v1.4.0 is the first tag with it. So the labelled versions are 1.3.9 affected and 1.4.0 fixed, not the advisory's.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  }
+]
