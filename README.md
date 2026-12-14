@@ -196,3 +196,24 @@ These figures describe which function the scanner picks as a target. They do not
 - Closure gaps. All five apps above ended with `closure incomplete` (section 42, results 2). The text prints the gap count, and the JSON lists the gaps.
 - The snapshot is a local copy. A scan does not update it. The `.sha256` file detects damage to the local file only.
 - Packages that are not pinned are counted, not matched.
+
+## Dataset
+
+[dataset/v0.1](https://github.com/raghavpathak30/reachability-triage/blob/main/dataset/v0.1/README.md) holds 25 PyPI advisories with a fix commit, each with the functions that the fix changes, written as `module:qualname`. It was made to check which functions a reachability scanner picks as targets. One drafter (Claude) and one checker (Raghav) made the labels, and the checker changed none of them. That does not show that the labels are right. Its README has the selection rule, the label schema and the problems found in the advisory data.
+
+## Licence
+
+The code is Apache-2.0 ([LICENSE](https://github.com/raghavpathak30/reachability-triage/blob/main/LICENSE)). The dataset in `dataset/v0.1` is CC-BY-4.0 ([its LICENSE](https://github.com/raghavpathak30/reachability-triage/blob/main/dataset/v0.1/LICENSE)). The scanner reads advisory data from OSV at run time; the data credits are in [NOTICE](https://github.com/raghavpathak30/reachability-triage/blob/main/NOTICE).
+
+## How to cite
+
+[CITATION.cff](https://github.com/raghavpathak30/reachability-triage/blob/main/CITATION.cff) names the software. Plain text:
+
+- Software: Raghav Pathak, reachability-triage, version 1.0.0, https://github.com/raghavpathak30/reachability-triage
+- Dataset: Raghav Pathak, Symbol dataset v0.1, https://github.com/raghavpathak30/reachability-triage/tree/main/dataset/v0.1 (labels drafted by Claude, checked by Raghav)
+
+`CITATION.cff` lists the dataset as a reference of type `dataset`. This is the nearest place that CFF 1.2.0 offers, because one file describes one work, and it is not a perfect fit. The file has not been checked with a CFF validator.
+
+## The old web service
+
+An earlier version of this project was a web service with a worker and an LLM triage agent. It is not part of this package and is not supported. Its code is on the branch `archive/service` (tag `service-final`), not on `main`.
