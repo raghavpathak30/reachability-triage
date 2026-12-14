@@ -1,0 +1,79 @@
+[
+  {
+    "id": "GHSA-x696-vm39-cp64",
+    "package": "picklescan",
+    "affected_version": "0.0.28",
+    "fixed_version": "0.0.29",
+    "fix_commits": [
+      "https://github.com/mmaitre314/picklescan/commit/aecd11be98702caa9ba9b12189d91ad596a36114"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "picklescan.scanner:_build_scan_result_from_raw_globals"
+    ],
+    "evidence": "The flaw is a missed detection: profile.Profile.run was not in the module-level deny list _unsafe_globals (src/picklescan/scanner.py:100), and the fix only adds entries to that dict (aecd11b, :137-162). _build_scan_result_from_raw_globals (:307) is the function that decides safety by looking each global up in _unsafe_globals (:317), so it holds the wrong decision. Medium: the fix changes data, not code, so the symbol is inferred from where the data is used. The public entry points (scan_pickle_bytes :335, scan_file_path :520 and others) all lead there and are not labelled.",
+    "confidence": "medium",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-jr96-gvgh-j3r4",
+    "package": "pypdf",
+    "affected_version": "6.21.1",
+    "fixed_version": "6.21.2",
+    "fix_commits": [
+      "https://github.com/py-pdf/pypdf/commit/68a0e5046cc9e14a6c24a21a713f3c7fbde18b4b"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "pypdf._reader:PdfReader.get_object",
+      "pypdf._reader:PdfReader._read_standard_xref_table"
+    ],
+    "evidence": "PdfReader.get_object (pypdf/_reader.py:542) treated a cached None as a cache miss (:550), so a repeated broken object was looked up again and the whole file was re-read for the recovery search each time (:575-581). _read_standard_xref_table (:1062) re-read the whole stream for every malformed entry even when the recovery cache already existed (:1123-1131). The fix checks resolved_objects for the key and reads the stream only when the cache is first built (68a0e50, :548-557 and :1124-1125). The new helper get_stream_data and the _doc_common.py rename are not security changes and are not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-ww28-4m4v-cq4j",
+    "package": "backend.ai",
+    "affected_version": "25.15.5",
+    "fixed_version": "25.15.6",
+    "fix_commits": [
+      "https://github.com/lablup/backend.ai/commit/37fc8f70f9bad2dd01fe2e288f9006e96f9914ed",
+      "https://github.com/lablup/backend.ai/commit/b6d3ddd9e285a7ce59722a37585b9298681eb82f",
+      "https://github.com/lablup/backend.ai/commit/d7704f506e319acff205d91bfca6e2ca92939983"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "ai.backend.manager.services.auth.service:AuthService.signup"
+    ],
+    "evidence": "AuthService.signup (src/ai/backend/manager/services/auth/service.py:181) created new accounts with status ACTIVE (:229), so a self-registered user could use the system at once. The fix sets the default to INACTIVE (37fc8f7, :229); the three commits are the same one-line change on main and two release branches. Medium, because of the package name: on PyPI the dist named backend.ai is an old meta-package whose last release is 22.3.0, with no 25.x versions. The code at these versions ships in the backend.ai-manager dist (25.15.5 is its last affected release), so the module path is from that wheel.",
+    "confidence": "medium",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-4mvj-m6j5-pmf7",
+    "package": "unstructured",
+    "affected_version": "0.23.1",
+    "fixed_version": "0.24.0",
+    "fix_commits": [
+      "https://github.com/Unstructured-IO/unstructured/commit/445c95735c4045057f51f399bc04c657751923bd"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "unstructured.partition.auto:file_and_type_from_url",
+      "unstructured.partition.html.partition:HtmlPartitionerOptions.html_text",
+      "unstructured.partition.md:partition_md"
+    ],
+    "evidence": "Each of these fetches a caller-given URL with requests.get and no host check: file_and_type_from_url (unstructured/partition/auto.py:303, fetch at :310), the html_text cached property of HtmlPartitionerOptions (html/partition.py:149, fetch at :161) and partition_md (md.py:48, fetch at :97). The fix replaces all three calls with the new safe_get, which validates the host (445c957). partition() and partition_html() reach these and are not labelled. html_text is a property, so callers reach it by attribute read, not by a call.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  }
+]

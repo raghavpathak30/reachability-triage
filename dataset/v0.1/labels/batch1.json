@@ -1,0 +1,95 @@
+[
+  {
+    "id": "GHSA-7r7x-gjvr-448g",
+    "package": "open-webui",
+    "affected_version": "0.9.6",
+    "fixed_version": "0.10.0",
+    "fix_commits": [
+      "https://github.com/open-webui/open-webui/commit/b7626f05fb92b24ab923ad81a037071ebd5623d1"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "open_webui.routers.files:process_uploaded_file"
+    ],
+    "evidence": "Before the fix, process_uploaded_file (backend/open_webui/routers/files.py:108) linked the upload to the client-supplied metadata.knowledge_id by calling Knowledges.add_file_to_knowledge_by_id at :181 with no write-access check. The fix adds the owner/admin/write gate in the same function (files.py:181-213 after b7626f0). The sink add_file_to_knowledge_by_id is unchanged and is not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-996q-pr4m-cvgq",
+    "package": "pypdf",
+    "affected_version": "6.7.0",
+    "fixed_version": "6.7.1",
+    "fix_commits": [
+      "https://github.com/py-pdf/pypdf/commit/bd2f6d052fe5941e85e37082c2a43453d48d1295"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "pypdf.generic._data_structures:TreeObject.children"
+    ],
+    "evidence": "TreeObject.children (pypdf/generic/_data_structures.py:691) follows /Next links until it reaches /Last, with no cycle check, so a cyclic outline loops forever. The fix adds a visited set and stops on a repeat (bd2f6d0, :693-708). TreeObject.__iter__ only calls children() and is not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-7w6r-748w-mh52",
+    "package": "pgadmin4",
+    "affected_version": "6.21",
+    "fixed_version": "7.0",
+    "fix_commits": [
+      "https://github.com/pgadmin-org/pgadmin4/commit/fa29ba91632634d961f937ce3ed2c3b5a9d78f59"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "pgadmin.authenticate:login"
+    ],
+    "evidence": "login (web/pgadmin/authenticate/__init__.py:81 in the fix's parent) ran the whole authentication flow without serialisation, so simultaneous LDAP logins could attach one user to another's session. The fix moves the body into _login and wraps it in a process-wide lock (fa29ba9, __init__.py:39-50 and :100-107). Medium: the fix only serialises login; the shared state that races lives in the auth sources it calls, which the diff does not touch. Module path: the 6.21 wheel ships pgadmin4/pgadmin/... with no pgadmin4/__init__.py, and the code imports top-level `config`, so the import root is site-packages/pgadmin4/ and the module is pgadmin.authenticate.",
+    "confidence": "medium",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-x8q7-6c7m-52gw",
+    "package": "nltk",
+    "affected_version": "3.10.3",
+    "fixed_version": "3.10.4",
+    "fix_commits": [
+      "https://github.com/nltk/nltk/commit/b36212795a522d2b7b176cf0e0d9d8da489ba6e6"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "nltk.internals:java"
+    ],
+    "evidence": "java (nltk/internals.py:282) appends the caller's cmd list to the Java command after the validated options and classpath, without checking that its first token is a main class, so -jar or an @argfile in cmd runs an arbitrary JAR. The fix rejects a leading launcher switch and any @argfile token in cmd (b362127, internals.py:343-372). Callers such as StanfordSegmenter reach it through java() and are not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-h47f-gmjp-m7rr",
+    "package": "compliance-trestle",
+    "affected_version": "4.0.3",
+    "fixed_version": "4.1.0",
+    "fix_commits": [
+      "https://github.com/oscal-compass/compliance-trestle/commit/d107cd16efe8eb15d46be3c1d97f1ec73d32447c"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "trestle.core.remote.security:URLSecurityValidator.validate_url",
+      "trestle.core.remote.security:URLSecurityValidator._check_blocked_networks",
+      "trestle.core.remote.security:URLSecurityValidator._block_private_ip",
+      "trestle.core.remote.security:URLSecurityValidator._check_metadata_endpoints"
+    ],
+    "evidence": "validate_url (trestle/core/remote/security.py:97) checks resolved addresses without converting IPv4-mapped IPv6 to IPv4; the fix adds _canonicalize_ip there (d107cd1, :124-125). _check_blocked_networks (:179) and _block_private_ip (:196) compare against IPv4 ranges that a mapped IPv6 address never matches, and ALWAYS_BLOCKED_NETWORKS (:52, a constant, not a symbol) lacked 0.0.0.0/8; the fix adds both ranges and a version-matched check. _check_metadata_endpoints (:142) compared the raw hostname, so [::ffff:169.254.169.254] passed; the fix canonicalises it. _warn_private_ip only logs and is not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  }
+]

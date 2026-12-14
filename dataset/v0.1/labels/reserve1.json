@@ -1,0 +1,21 @@
+[
+  {
+    "id": "GHSA-48g7-3x6r-xfhp",
+    "package": "keras",
+    "affected_version": "3.8.0",
+    "fixed_version": "3.9.0",
+    "fix_commits": [
+      "https://github.com/keras-team/keras/commit/e67ac8ffd0c883bec68eb65bb52340c7f9d3a903"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "keras.src.saving.serialization_lib:_retrieve_class_or_fn",
+      "keras.src.models.functional:functional_from_config.<locals>.process_layer"
+    ],
+    "evidence": "_retrieve_class_or_fn (keras/src/saving/serialization_lib.py:744) imported whatever module a model's config.json named and returned any attribute of it (:786-801), so a crafted .keras archive could load and call arbitrary functions even with safe_mode=True. The fix only imports modules under keras.src (e67ac8f, :786). functional_from_config (keras/src/models/functional.py:461) accepted any deserialised object as a layer; the fix adds a type check in its nested process_layer (:527-531), named by its Python __qualname__ (nested functions keep <locals>; corrected on 14 Dec 2026, before the freeze). The v3.8.0 tag still has the unrestricted import at :787. deserialize_keras_object (:399), the public caller, is unchanged and is not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  }
+]

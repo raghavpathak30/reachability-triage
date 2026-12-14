@@ -1,0 +1,316 @@
+{
+  "rule": "dataset/v0.1/SELECTION.md",
+  "snapshot": {
+    "file": "osv-pypi-2026-12-12.zip",
+    "sha256": "465c2bcd46e4e8f90b41d8d6e23f218394f82796c547f1fcf9db156948964faa"
+  },
+  "seed": 20261213,
+  "published_window": [
+    "2025-01-01",
+    "2026-11-30"
+  ],
+  "excluded_seen_ids": 202,
+  "excluded_by_rule": {
+    "already_seen": 102,
+    "no_fixed_version": 377,
+    "no_github_commit_link": 907,
+    "not_exactly_one_pypi_package": 77,
+    "not_ghsa": 20218,
+    "published_outside_window": 3485,
+    "withdrawn": 265
+  },
+  "eligible": 1844,
+  "primary": [
+    {
+      "id": "GHSA-7r7x-gjvr-448g",
+      "package": "open-webui",
+      "published": "2026-07-24",
+      "commit_urls": [
+        "https://github.com/open-webui/open-webui/commit/b7626f05fb92b24ab923ad81a037071ebd5623d1"
+      ]
+    },
+    {
+      "id": "GHSA-996q-pr4m-cvgq",
+      "package": "pypdf",
+      "published": "2026-02-18",
+      "commit_urls": [
+        "https://github.com/py-pdf/pypdf/commit/bd2f6d052fe5941e85e37082c2a43453d48d1295"
+      ]
+    },
+    {
+      "id": "GHSA-7w6r-748w-mh52",
+      "package": "pgadmin4",
+      "published": "2025-01-09",
+      "commit_urls": [
+        "https://github.com/pgadmin-org/pgadmin4/commit/fa29ba91632634d961f937ce3ed2c3b5a9d78f59"
+      ]
+    },
+    {
+      "id": "GHSA-x8q7-6c7m-52gw",
+      "package": "nltk",
+      "published": "2026-11-19",
+      "commit_urls": [
+        "https://github.com/nltk/nltk/commit/b36212795a522d2b7b176cf0e0d9d8da489ba6e6"
+      ]
+    },
+    {
+      "id": "GHSA-h47f-gmjp-m7rr",
+      "package": "compliance-trestle",
+      "published": "2026-08-12",
+      "commit_urls": [
+        "https://github.com/oscal-compass/compliance-trestle/commit/d107cd16efe8eb15d46be3c1d97f1ec73d32447c"
+      ]
+    },
+    {
+      "id": "GHSA-xch3-2f9x-wh9f",
+      "package": "mlflow",
+      "published": "2026-03-16",
+      "commit_urls": [
+        "https://github.com/mlflow/mlflow/commit/8b8792a7034fb33a14b0b31cabcaa9b912d3485f"
+      ]
+    },
+    {
+      "id": "GHSA-fr3h-cpq2-9496",
+      "package": "mail-parser",
+      "published": "2026-11-16",
+      "commit_urls": [
+        "https://github.com/SpamScope/mail-parser/commit/3d6cb7a51f2ad7ea57e529121dbd5d56f29fefe8",
+        "https://github.com/SpamScope/mail-parser/commit/b0a2e968815f3ed9e129efb0f5f7e935a9dacd1d"
+      ]
+    },
+    {
+      "id": "GHSA-jr27-m4p2-rc6r",
+      "package": "pyasn1",
+      "published": "2026-03-17",
+      "commit_urls": [
+        "https://github.com/pyasn1/pyasn1/commit/25ad481c19fdb006e20485ef3fc2e5b3eff30ef0",
+        "https://github.com/pyasn1/pyasn1/commit/5a49bd1fe93b5b866a1210f6bf0a3924f21572c8"
+      ]
+    },
+    {
+      "id": "GHSA-v92g-xgxw-vvmm",
+      "package": "mako",
+      "published": "2026-04-16",
+      "commit_urls": [
+        "https://github.com/sqlalchemy/mako/commit/e05ac61989a7fb9dd7dcde6cfd72dc48328719a3"
+      ]
+    },
+    {
+      "id": "GHSA-fjr4-x663-mwxc",
+      "package": "gitpython",
+      "published": "2026-07-24",
+      "commit_urls": [
+        "https://github.com/gitpython-developers/GitPython/commit/1d51b891d7f236044a6aa17498ec682b63dad6e6"
+      ]
+    },
+    {
+      "id": "GHSA-x696-vm39-cp64",
+      "package": "picklescan",
+      "published": "2025-08-26",
+      "commit_urls": [
+        "https://github.com/mmaitre314/picklescan/commit/aecd11be98702caa9ba9b12189d91ad596a36114"
+      ]
+    },
+    {
+      "id": "GHSA-x97m-qp5c-w9xj",
+      "package": "strawberry-graphql",
+      "published": "2026-05-19",
+      "commit_urls": [
+        "https://github.com/strawberry-graphql/strawberry/commit/9315ef80a621ae50ca0bc5c82f560ca4ee7e47a9"
+      ]
+    },
+    {
+      "id": "GHSA-jr96-gvgh-j3r4",
+      "package": "pypdf",
+      "published": "2026-10-23",
+      "commit_urls": [
+        "https://github.com/py-pdf/pypdf/commit/68a0e5046cc9e14a6c24a21a713f3c7fbde18b4b"
+      ]
+    },
+    {
+      "id": "GHSA-ww28-4m4v-cq4j",
+      "package": "backend-ai",
+      "published": "2025-06-09",
+      "commit_urls": [
+        "https://github.com/lablup/backend.ai/commit/37fc8f70f9bad2dd01fe2e288f9006e96f9914ed",
+        "https://github.com/lablup/backend.ai/commit/b6d3ddd9e285a7ce59722a37585b9298681eb82f",
+        "https://github.com/lablup/backend.ai/commit/d7704f506e319acff205d91bfca6e2ca92939983"
+      ]
+    },
+    {
+      "id": "GHSA-4mvj-m6j5-pmf7",
+      "package": "unstructured",
+      "published": "2026-09-03",
+      "commit_urls": [
+        "https://github.com/Unstructured-IO/unstructured/commit/445c95735c4045057f51f399bc04c657751923bd"
+      ]
+    },
+    {
+      "id": "GHSA-2f54-p244-32q6",
+      "package": "open-webui",
+      "published": "2026-08-04",
+      "commit_urls": [
+        "https://github.com/open-webui/open-webui/commit/3ab2026262ef6f09810e4d235c5f9a9cb903e595"
+      ]
+    },
+    {
+      "id": "GHSA-94p4-4cq8-9g67",
+      "package": "gitpython",
+      "published": "2026-07-24",
+      "commit_urls": [
+        "https://github.com/gitpython-developers/GitPython/commit/863417457a0633db7ea5aed4fd01e0b291a41162",
+        "https://github.com/gitpython-developers/GitPython/commit/8ac5a30519b6f4af85398b9b9d7064ff4d452da2"
+      ]
+    },
+    {
+      "id": "GHSA-69f9-5gxw-wvc2",
+      "package": "aiohttp",
+      "published": "2026-01-05",
+      "commit_urls": [
+        "https://github.com/aio-libs/aiohttp/commit/32677f2adfd907420c078dda6b79225c6f4ebce0"
+      ]
+    },
+    {
+      "id": "GHSA-8jhr-wpcm-hh4h",
+      "package": "label-studio",
+      "published": "2025-05-15",
+      "commit_urls": [
+        "https://github.com/HumanSignal/label-studio/commit/97db9e7b16783e1f6052eb432a6f014f80ef268d"
+      ]
+    },
+    {
+      "id": "GHSA-v9w6-9hq9-33ch",
+      "package": "lightrag-hku",
+      "published": "2025-06-27",
+      "commit_urls": [
+        "https://github.com/HKUDS/LightRAG/commit/60777d535b719631680bcf5d0969bdef79ca4eaf"
+      ]
+    },
+    {
+      "id": "GHSA-4h8q-hh2j-755w",
+      "package": "blender-mcp",
+      "published": "2026-07-24",
+      "commit_urls": [
+        "https://github.com/ahujasid/blender-mcp/commit/30a3308446cd8f81a9446e5a2ed657c0d8d86072"
+      ]
+    },
+    {
+      "id": "GHSA-33xw-247w-6hmc",
+      "package": "bentoml",
+      "published": "2025-04-04",
+      "commit_urls": [
+        "https://github.com/bentoml/BentoML/commit/b35f4f4fcc53a8c3fe8ed9c18a013fe0a728e194"
+      ]
+    },
+    {
+      "id": "GHSA-254f-3936-288h",
+      "package": "pillow",
+      "published": "2026-10-21",
+      "commit_urls": [
+        "https://github.com/python-pillow/Pillow/commit/94cb11c44ff7345414da17ebfea1598a529ad9cd"
+      ]
+    },
+    {
+      "id": "GHSA-379c-qx7v-6h59",
+      "package": "datasets",
+      "published": "2026-07-24",
+      "commit_urls": [
+        "https://github.com/huggingface/datasets/commit/f989ef9b4cc6c0039a7a82458eebca49e2b58b4b"
+      ]
+    },
+    {
+      "id": "GHSA-x8c6-gj59-6rx8",
+      "package": "libp2p",
+      "published": "2025-07-14",
+      "commit_urls": [
+        "https://github.com/libp2p/py-libp2p/commit/e150d3153af30530ce61d751bc166e099f1ead7a"
+      ]
+    }
+  ],
+  "reserve": [
+    {
+      "id": "GHSA-48g7-3x6r-xfhp",
+      "package": "keras",
+      "published": "2025-03-11",
+      "commit_urls": [
+        "https://github.com/keras-team/keras/commit/e67ac8ffd0c883bec68eb65bb52340c7f9d3a903"
+      ]
+    },
+    {
+      "id": "GHSA-rffm-9q57-q649",
+      "package": "open-webui",
+      "published": "2026-08-04",
+      "commit_urls": [
+        "https://github.com/open-webui/open-webui/commit/5278eb906ebecefc6538a19bc86df09d997e43e6"
+      ]
+    },
+    {
+      "id": "GHSA-q4c5-2j6f-r476",
+      "package": "nautobot",
+      "published": "2026-09-22",
+      "commit_urls": [
+        "https://github.com/nautobot/nautobot/commit/8682707d0391cbfd7694e3276127b78dc9cf29d8"
+      ]
+    },
+    {
+      "id": "GHSA-x768-8642-mmq9",
+      "package": "mobsf",
+      "published": "2026-08-18",
+      "commit_urls": [
+        "https://github.com/MobSF/Mobile-Security-Framework-MobSF/commit/62563ca429a75b3e5d47a13b958e1d2e7d5e2bbf"
+      ]
+    },
+    {
+      "id": "GHSA-v3mh-27qj-w836",
+      "package": "apache-airflow-providers-google",
+      "published": "2026-07-06",
+      "commit_urls": [
+        "https://github.com/apache/airflow/commit/0385bae70553223677753047b3e779d8b86b15c4"
+      ]
+    },
+    {
+      "id": "GHSA-69qj-pvh9-c5wg",
+      "package": "yt-dlp",
+      "published": "2026-06-16",
+      "commit_urls": [
+        "https://github.com/yt-dlp/yt-dlp/commit/5faffa999fd33b373d47773e8ee639d072accec2"
+      ]
+    },
+    {
+      "id": "GHSA-97f8-7cmv-76j2",
+      "package": "picklescan",
+      "published": "2026-02-18",
+      "commit_urls": [
+        "https://github.com/mmaitre314/picklescan/commit/134179474539648ba7dee1317959529fbd0e7f89",
+        "https://github.com/mmaitre314/picklescan/commit/2a8383cfeb4158567f9770d86597300c9e508d0f",
+        "https://github.com/mmaitre314/picklescan/commit/b9997634683a4f4bd0c7e3701e7ce7e90fe70e8c"
+      ]
+    },
+    {
+      "id": "GHSA-grp3-h8m8-45p7",
+      "package": "glances",
+      "published": "2026-04-21",
+      "commit_urls": [
+        "https://github.com/nicolargo/glances/commit/d339181f03a14bb15506307e9d58f876e23d8160",
+        "https://github.com/nicolargo/glances/commit/e41b665576f9fd5374e3152078726cc59a01e48c"
+      ]
+    },
+    {
+      "id": "GHSA-2r4h-8jxv-w2j8",
+      "package": "ckan",
+      "published": "2025-10-29",
+      "commit_urls": [
+        "https://github.com/ckan/ckan/commit/112affffa74b14fc97c54abcf18315df97114917",
+        "https://github.com/ckan/ckan/commit/6d0065f2fc7e2682196d125275af34b93e9e554e"
+      ]
+    },
+    {
+      "id": "GHSA-7h3g-4w2f-fj2f",
+      "package": "proot-distro",
+      "published": "2026-07-29",
+      "commit_urls": [
+        "https://github.com/termux/proot-distro/commit/98aff324b7d8500ff75a8ca9ac087ee636be4716"
+      ]
+    }
+  ]
+}

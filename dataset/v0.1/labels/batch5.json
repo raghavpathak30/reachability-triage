@@ -1,0 +1,92 @@
+[
+  {
+    "id": "GHSA-4h8q-hh2j-755w",
+    "package": "blender-mcp",
+    "affected_version": "1.6.4",
+    "fixed_version": "1.6.5",
+    "fix_commits": [
+      "https://github.com/ahujasid/blender-mcp/commit/30a3308446cd8f81a9446e5a2ed657c0d8d86072"
+    ],
+    "category": "no_python_symbol",
+    "true_symbols": [],
+    "evidence": "The vulnerable code is BlenderMCPServer.download_polyhaven_asset in addon.py (:555), which joined temp_dir with include paths taken from the Poly Haven API response (:824); the fix rejects absolute and '..' paths there (30a3308, addon.py:824-838). But addon.py is the Blender add-on that users install into Blender from the repository; it is not in the PyPI wheel. The blender_mcp 1.6.4 wheel contains only blender_mcp/__init__.py, config.py, server.py, telemetry.py and telemetry_decorator.py. So no module importable from the affected dist holds the bug. Labelled no_python_symbol because the dist has no Python symbol for it, although the fix itself is Python code outside the dist.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-33xw-247w-6hmc",
+    "package": "bentoml",
+    "affected_version": "1.4.2",
+    "fixed_version": "1.4.3",
+    "fix_commits": [
+      "https://github.com/bentoml/BentoML/commit/b35f4f4fcc53a8c3fe8ed9c18a013fe0a728e194"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "_bentoml_impl.server.app:ServiceAppFactory.api_endpoint"
+    ],
+    "evidence": "ServiceAppFactory.api_endpoint (src/_bentoml_impl/server/app.py:638) picked the deserializer from the client's Content-Type header (:647-653), so application/vnd.bentoml+pickle sent the request body to PickleSerde.deserialize_value, which calls pickle.loads (src/_bentoml_impl/serde.py:255-257). The fix rejects that media type on the main server in api_endpoint (b35f4f4, app.py:644-650). PickleSerde.deserialize_value is the sink the advisory quotes; it is unchanged and, like other unchanged sinks in this dataset, is not labelled. The create_instance change (:298) only makes the internal proxy send JSON so it keeps working after the fix.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-254f-3936-288h",
+    "package": "Pillow",
+    "affected_version": "12.3.0",
+    "fixed_version": "13.0.0",
+    "fix_commits": [
+      "https://github.com/python-pillow/Pillow/commit/94cb11c44ff7345414da17ebfea1598a529ad9cd"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "PIL.PdfParser:PdfParser.get_value",
+      "PIL.PdfParser:PdfParser.read_indirect"
+    ],
+    "evidence": "PdfParser.get_value (src/PIL/PdfParser.py:837) has a depth guard 'if max_nesting == 0' (:844), but its default max_nesting is -1 (:842) and each recursion passes max_nesting - 1 (:866, :904, :933), so the guard never fires and deep nesting recurses without limit. PdfParser.read_indirect (:1070) also defaulted to -1. The fix sets both defaults to 900 (94cb11c, :842 and :1070). The advisory also names linearize_page_tree (:1087); the fix does not change it, and it reaches the recursion through read_indirect, so it is not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-379c-qx7v-6h59",
+    "package": "datasets",
+    "affected_version": "5.0.0",
+    "fixed_version": "5.0.1",
+    "fix_commits": [
+      "https://github.com/huggingface/datasets/commit/f989ef9b4cc6c0039a7a82458eebca49e2b58b4b"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "datasets.packaged_modules.folder_based_builder.folder_based_builder:FolderBasedBuilder._generate_examples.<locals>.set_feature"
+    ],
+    "evidence": "set_feature is defined inside FolderBasedBuilder._generate_examples (src/datasets/packaged_modules/folder_based_builder/folder_based_builder.py:374, set_feature at :393). It joined the metadata directory with the file_name value from the dataset's metadata (:404-405) without checking it, so '../' or an absolute path read any local file into the dataset. The fix rejects URL schemes, absolute paths and '..' there (f989ef9, :404-433). Named by __qualname__ because it is nested. Subclasses such as ImageFolder and AudioFolder inherit _generate_examples and are not labelled.",
+    "confidence": "high",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  },
+  {
+    "id": "GHSA-x8c6-gj59-6rx8",
+    "package": "libp2p",
+    "affected_version": "0.2.2",
+    "fixed_version": "0.2.3",
+    "fix_commits": [
+      "https://github.com/libp2p/py-libp2p/commit/e150d3153af30530ce61d751bc166e099f1ead7a"
+    ],
+    "category": "symbol",
+    "true_symbols": [
+      "libp2p.crypto.rsa:RSAPublicKey.__init__",
+      "libp2p.crypto.rsa:RSAPublicKey.from_bytes"
+    ],
+    "evidence": "RSAPublicKey.from_bytes (libp2p/crypto/rsa.py:28) and RSAPublicKey.__init__ (:21) accepted an RSA key of any size, so a peer could send a huge key and make verification very slow. The fix adds validate_rsa_key_size (max 4096 bits) and calls it in both (e150d31, :41 and :50 after the fix). The same commit also adds the check to RSAPrivateKey.__init__ and RSAPrivateKey.new; those handle local keys, not keys from a peer, so they are not labelled.",
+    "confidence": "medium",
+    "drafted_by": "Claude (Opus 5.5)",
+    "checked_by": "Raghav",
+    "changed_on_check": false
+  }
+]
