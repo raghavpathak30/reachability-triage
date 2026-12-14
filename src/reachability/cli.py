@@ -13,6 +13,7 @@ from reachability.scan.inventory import ScanError
 from reachability.scan.pipeline import run_scan
 from reachability.scan.render import render_json, render_text
 from reachability.scan.textsafe import strip_control_line
+from reachability.scan.target import explicit_target
 from reachability.snapshot_select import select_snapshot
 
 
@@ -34,6 +35,13 @@ def _positive_seconds(text: str) -> float:
     if not math.isfinite(value) or value <= 0:
         raise argparse.ArgumentTypeError("must be a finite number above 0")
     return value
+
+
+def _python_version(text: str) -> str:
+    try:
+        return explicit_target(text).version
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
 
 
 class _VersionAction(argparse.Action):
@@ -67,6 +75,14 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--snapshot", default=None)
     scan.add_argument("--snapshot-sha256", default=None)
     scan.add_argument("--member", default=None)
+    scan.add_argument(
+        "--python",
+        type=_python_version,
+        default=None,
+        metavar="X.Y",
+        help="Python version (3.9-3.14) to pick wheels and evaluate markers for; default: the highest one the "
+        "lockfile's or pyproject.toml's Python constraint allows, else 3.13",
+    )
     scan.add_argument("--format", choices=["text", "json"], default="text")
     scan.add_argument("--cache-dir", default=None)
     scan.add_argument("--all", action="store_true", help="list every finding in text output (JSON always does)")
@@ -201,6 +217,7 @@ def _scan(args: argparse.Namespace) -> int:
             cache_dir=cache_dir,
             **_limits(args),
             offline=args.offline,
+            python=args.python,
             progress=_progress if args.verbose else None,
             diff_fetcher=diff_fetcher,
         )

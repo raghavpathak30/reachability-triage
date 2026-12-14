@@ -31,7 +31,7 @@ from reachability.scan.fetch import (
     fetch_dist,
     fetch_dists,
 )
-from reachability.scan.inventory import TARGET_ENV, Status, build_inventory
+from reachability.scan.inventory import Status, build_inventory
 from reachability.scan.lock_wheels import read_lock_wheels
 from reachability.scan.models import FetchedDist, Finding, Gap, ScanResult, Target, closure_gaps
 from reachability.scan.query import QueryContext, derive_reason, exact_lookup, format_path, make_context, unconfirmed_lookup
@@ -151,6 +151,7 @@ def run_scan(
     diff_fetcher: DiffFetcher | None = None,
     max_deps: int | None = None,
     offline: bool = False,
+    python: str | None = None,
     progress: Callable[[str], None] | None = None,
 ) -> ScanResult:
     t0 = clock()
@@ -161,9 +162,11 @@ def run_scan(
 
     snapshot = load_snapshot(Path(snapshot_path), snapshot_sha256)
     note(f"snapshot loaded: {snapshot.records_loaded} records, as of {snapshot.date.isoformat()}")
-    inventory = build_inventory(Path(root), member=member)
+    inventory = build_inventory(Path(root), member=member, python=python)
+    target = inventory.target
     report = build_report(inventory, snapshot)
     note("inventory built")
+    note(f"target Python {target.version} ({target.source})")
     app_dir = Path(root) / (inventory.app_root or ".")
     input_stats = check_app_input(app_dir)  # before any fetch (DECISIONS §32 item 6)
     gaps: list[Gap] = []
@@ -197,7 +200,8 @@ def run_scan(
         from_cache = offline and not isinstance(fetcher, LocalDirFetcher)
         note(f"fetching {len(matched_pairs)} installed wheels")
         fetched = fetch_dists(
-            matched_pairs, fetcher, store, locks=locks, req_hashes=req_hashes, budget=budget, offline=from_cache
+            matched_pairs, fetcher, store, locks=locks, req_hashes=req_hashes, budget=budget, offline=from_cache,
+            python=target.minor,
         )
         installed_gaps = list(fetched.gaps)  # gaps about installed wheels only, not first-fixed ones
         fix_fetched: dict[tuple[str, str], FetchedDist] = {}
@@ -207,12 +211,15 @@ def run_scan(
             fd = fetched.dists.get((dist, m.version))
             if m.fixed_in == NO_FIX or fd is None or fd.status != "fetched" or (dist, m.fixed_in) in fix_fetched:
                 continue
-            ffd, fgaps = fetch_dist(dist, m.fixed_in, fetcher, store, budget=budget, offline=from_cache)
+            ffd, fgaps = fetch_dist(
+                dist, m.fixed_in, fetcher, store, budget=budget, offline=from_cache, python=target.minor
+            )
             fix_fetched[(dist, m.fixed_in)] = ffd
             fetched.gaps.extend(fgaps)
         note(f"fetching {len(rest_pairs)} remaining wheels")
         rest = fetch_dists(
-            rest_pairs, fetcher, store, locks=locks, req_hashes=req_hashes, budget=budget, offline=from_cache
+            rest_pairs, fetcher, store, locks=locks, req_hashes=req_hashes, budget=budget, offline=from_cache,
+            python=target.minor,
         )
         fetched.dists.update(rest.dists)
         fetched.gaps.extend(rest.gaps)
@@ -259,7 +266,7 @@ def run_scan(
             findings, stats_extra, targets_seconds, query_seconds = _analyse(
                 report.findings, snapshot, fetched, fix_fetched, combined, clock,
                 analysis_start, analysis_seconds, max_advisories, fix, closure, metas, skipped_meta,
-                installed_gaps, inventory.dependency_graph,
+                installed_gaps, inventory.dependency_graph, target.marker_env,
             )
             gaps.extend(stats_extra.pop("gaps"))
             module_collisions = module_name_collisions(combined)
@@ -327,6 +334,8 @@ def run_scan(
         "offline": offline,
         "max_deps": budget.max_dists,
         "timeout_seconds": analysis_seconds,
+        "python_version": target.version,
+        "python_version_source": target.source,
     }
     n_closure_gaps = closure_gaps(gaps)
     findings = [_finalize_level2(f, n_closure_gaps) for f in findings]
@@ -334,7 +343,7 @@ def run_scan(
     return ScanResult(
         snapshot_date=snapshot.date.isoformat(),
         snapshot_sha256=snapshot.sha256,
-        target_env=TARGET_ENV,
+        target_env=target.name,
         app_root=inventory.app_root,
         lead=report.lead,
         lockfile=inventory.lockfile,
@@ -443,7 +452,7 @@ def _wheel_status(entry, fetched) -> str:
 def _analyse(matches, snapshot, fetched, fix_fetched, combined: CombinedIndex, clock,
              analysis_start, analysis_seconds, max_advisories, fix: FixContext,
              closure: Closure, metas: dict[str, DistMeta], skipped_meta: set,
-             installed_gaps: list[Gap], graph_of_deps: dict[str, tuple[str, ...]] | None):
+             installed_gaps: list[Gap], graph_of_deps: dict[str, tuple[str, ...]] | None, marker_env: dict[str, str]):
     gaps: list[Gap] = []
     t_targets = clock()
 
@@ -486,7 +495,7 @@ def _analyse(matches, snapshot, fetched, fix_fetched, combined: CombinedIndex, c
         if own_skipped:
             evidence.update(depended_on_by=None, dist_entry_points=None, metadata_unavailable="metadata_skipped")
         else:
-            dep = depended_on_by(dist, metas)
+            dep = depended_on_by(dist, metas, marker_env)
             evidence.update(depended_on_by=dep, dist_entry_points=dist_entry_points(dist, dep, metas))
         others = sorted(d for d in skipped_meta if d != dist)
         if others:

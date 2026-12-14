@@ -21,6 +21,14 @@ from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 
+from reachability.scan.target import (
+    DEFAULT_TARGET,
+    TargetPython,
+    default_target,
+    explicit_target,
+    target_from_constraint,
+)
+
 logger = logging.getLogger(__name__)
 
 MAX_LOCKFILE_BYTES = 5 * 1024 * 1024
@@ -33,19 +41,9 @@ HINT = (
 )
 
 
-TARGET_ENV = "cp313-manylinux_x86_64"
-
-# Python 3.13.15 is the deployed interpreter (Dockerfile:3), not the dev venv.
-MARKER_ENV: dict[str, str] = {
-    "python_version": "3.13",
-    "python_full_version": "3.13.15",
-    "sys_platform": "linux",
-    "platform_system": "Linux",
-    "platform_machine": "x86_64",
-    "os_name": "posix",
-    "implementation_name": "cpython",
-    "platform_python_implementation": "CPython",
-}
+# The default target; a scan's own one is Inventory.target.
+TARGET_ENV = DEFAULT_TARGET.name
+MARKER_ENV: dict[str, str] = DEFAULT_TARGET.marker_env
 _MARKER_KEYS = frozenset(MARKER_ENV) | {"extra"}
 
 
@@ -117,6 +115,7 @@ class Inventory:
     member: str | None = None
     # uv.lock only: dist -> its direct dependencies, over the edges the walk from the root follows (§34 item 3c)
     dependency_graph: dict[str, tuple[str, ...]] | None = None
+    target: TargetPython = DEFAULT_TARGET
 
 
 _QUOTED = re.compile(r"\"[^\"]*\"|'[^']*'")
@@ -136,28 +135,30 @@ def _marker_variables(marker: Marker) -> set[str]:
 MARKER_TOO_DEEP = "marker is nested too deeply"
 
 
-def _marker_applies_unguarded(marker: Marker | None) -> tuple[bool, tuple[str, ...]]:
+def _marker_applies_unguarded(
+    marker: Marker | None, target: TargetPython = DEFAULT_TARGET
+) -> tuple[bool, tuple[str, ...]]:
     """`marker_applies` without the RecursionError mapping; callers choose the policy."""
     if marker is None:
         return True, ()
     unmapped = sorted(_marker_variables(marker) - _MARKER_KEYS)
     if unmapped:
         return True, (f"marker uses unmapped key {unmapped[0]}; kept",)
-    env = dict(MARKER_ENV, extra="")
+    env = dict(target.marker_env, extra="")
     try:
         return marker.evaluate(env), ()
     except (UndefinedComparison, UndefinedEnvironmentName, ValueError) as exc:
         return True, (f"marker could not be evaluated ({exc}); kept",)
 
 
-def marker_applies(marker: Marker | None) -> tuple[bool, tuple[str, ...]]:
-    """Evaluate `marker` for TARGET_ENV. Unmapped keys keep the entry, with a note.
+def marker_applies(marker: Marker | None, target: TargetPython = DEFAULT_TARGET) -> tuple[bool, tuple[str, ...]]:
+    """Evaluate `marker` for the target. Unmapped keys keep the entry, with a note.
 
     A marker too deep to walk raises LockfileParseError (the lockfile policy). A
     requirements line instead becomes `unsupported`, see `_parse_requirement_line`.
     """
     try:
-        return _marker_applies_unguarded(marker)
+        return _marker_applies_unguarded(marker, target)
     except RecursionError as exc:
         raise LockfileParseError(MARKER_TOO_DEEP) from exc
 
@@ -252,7 +253,7 @@ def _unsupported(rel: str, lineno: int, raw: str, why: str, dist: str | None = N
     )
 
 
-def _parse_requirement_line(line: str, rel: str, lineno: int) -> InventoryEntry:
+def _parse_requirement_line(line: str, rel: str, lineno: int, target: TargetPython) -> InventoryEntry:
     if line.startswith("-"):
         opt = _split_option(line)
         name = opt[0] if opt else line
@@ -269,7 +270,7 @@ def _parse_requirement_line(line: str, rel: str, lineno: int) -> InventoryEntry:
         return _unsupported(rel, lineno, line, "URL, VCS or path requirement")
     try:
         req = Requirement(req_text)
-        applies, marker_notes = _marker_applies_unguarded(req.marker)
+        applies, marker_notes = _marker_applies_unguarded(req.marker, target)
     except RecursionError:
         # One line only: it becomes unsupported and the scan continues (DECISIONS §27).
         name = _LEADING_NAME.match(req_text)
@@ -319,7 +320,7 @@ def _parse_requirement_line(line: str, rel: str, lineno: int) -> InventoryEntry:
             status = Status.PINNED
             version = specs[0].version
     if not applies:
-        notes.append(f"marker false for {TARGET_ENV}: {req.marker}")
+        notes.append(f"marker false for {target.name}: {req.marker}")
         status = Status.MARKER_SKIPPED
     return InventoryEntry(
         dist=dist,
@@ -456,8 +457,9 @@ def _check_dir(root: Path, rel: str, member: str = "") -> str:
 
 
 class _RequirementsTree:
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, target: TargetPython) -> None:
         self.root = root
+        self.target = target
         self.entries: list[InventoryEntry] = []
         self.taints: list[str] = []
         self.skipped: list[SkippedItem] = []
@@ -483,7 +485,7 @@ class _RequirementsTree:
                 if opt and opt[0] in _INCLUDE_OPTIONS and opt[1]:
                     self._include(path, rel, lineno, opt[1])
                     continue
-            self.entries.append(_parse_requirement_line(line, rel, lineno))
+            self.entries.append(_parse_requirement_line(line, rel, lineno, self.target))
         self._active.pop()
         self._done.add(path)
 
@@ -621,17 +623,19 @@ def _check_uv_shapes(packages: list[dict], rel: str) -> None:
 _POETRY_OK_SOURCES = frozenset({None, "pypi"})
 
 
-def _poetry_applies(pkg: dict, groups: tuple[str, ...], rel: str) -> tuple[bool, tuple[str, ...]]:
+def _poetry_applies(
+    pkg: dict, groups: tuple[str, ...], rel: str, target: TargetPython
+) -> tuple[bool, tuple[str, ...]]:
     markers = pkg.get("markers")
     if markers is None:
         return True, ()
     if isinstance(markers, str):
-        return marker_applies(_parse_marker_string(markers, rel))
+        return marker_applies(_parse_marker_string(markers, rel), target)
     if isinstance(markers, dict):
         notes: list[str] = []
         parsed: dict[str, bool] = {}
         for group, text in markers.items():
-            ok, n = marker_applies(_parse_marker_string(str(text), rel))
+            ok, n = marker_applies(_parse_marker_string(str(text), rel), target)
             parsed[group] = ok
             notes.extend(n)
         if groups:
@@ -642,8 +646,7 @@ def _poetry_applies(pkg: dict, groups: tuple[str, ...], rel: str) -> tuple[bool,
     raise LockfileParseError(f"unexpected markers value in {rel}: {markers!r}")
 
 
-def _parse_poetry_lock(path: Path, rel: str) -> list[InventoryEntry]:
-    data = _load_toml(path, rel)
+def _parse_poetry_lock(data: dict, rel: str, target: TargetPython) -> list[InventoryEntry]:
     out: list[InventoryEntry] = []
     packages = _package_tables(data, rel)
     _check_poetry_shapes(packages, rel)
@@ -666,11 +669,11 @@ def _parse_poetry_lock(path: Path, rel: str) -> list[InventoryEntry]:
             notes.append(f"source type {source_type}")
         if pkg.get("optional") is True:
             notes.append("optional = true")
-        applies, marker_notes = _poetry_applies(pkg, groups, rel)
+        applies, marker_notes = _poetry_applies(pkg, groups, rel, target)
         notes.extend(marker_notes)
         if not applies:
             status = Status.MARKER_SKIPPED
-            notes.append(f"marker false for {TARGET_ENV}")
+            notes.append(f"marker false for {target.name}")
         out.append(
             InventoryEntry(
                 dist=canonicalize_name(name),
@@ -806,9 +809,8 @@ def _uv_edges(pkg: dict, extra: str | None) -> list[dict]:
 
 
 def _parse_uv_lock(
-    path: Path, rel: str, member: str | None = None
+    data: dict, path: Path, rel: str, member: str | None, python: TargetPython
 ) -> tuple[list[InventoryEntry], list[str], str, str | None, dict[str, tuple[str, ...]]]:
-    data = _load_toml(path, rel)
     version = data.get("version")
     if version != 1 or isinstance(version, bool):
         raise UvLockFormatError(f"{rel}: unsupported uv.lock version {version!r}; only version 1 is read")
@@ -849,7 +851,7 @@ def _parse_uv_lock(
             marker = edge.get("marker")
             applies, mnotes = (True, ())
             if marker is not None:
-                applies, mnotes = marker_applies(_parse_marker_string(str(marker), rel))
+                applies, mnotes = marker_applies(_parse_marker_string(str(marker), rel), python)
             if mnotes:
                 marker_notes.setdefault(target, []).extend(mnotes)
             if not applies:
@@ -876,7 +878,7 @@ def _parse_uv_lock(
         entry_notes.extend(dict.fromkeys(marker_notes.get(i, [])))
         if i not in true_reached:
             status = Status.MARKER_SKIPPED
-            entry_notes.append(f"every edge marker is false for {TARGET_ENV}")
+            entry_notes.append(f"every edge marker is false for {python.name}")
         out.append(
             InventoryEntry(
                 dist=canonicalize_name(pkg["name"]),
@@ -919,7 +921,34 @@ def discover_lockfile(root: Path) -> tuple[str | None, Path | None, list[Skipped
     return winner[0], winner[1], skipped
 
 
-def build_inventory(root: Path, member: str | None = None) -> Inventory:
+def _dig(data: object, *keys: str) -> object:
+    for key in keys:
+        data = data.get(key) if isinstance(data, dict) else None
+    return data
+
+
+def _find_target(root: Path, lockfile: str | None, lock: dict | None) -> TargetPython:
+    """The Python version from the first constraint that exists (DECISIONS §42 item 5)."""
+    if lockfile == "uv.lock" and (value := _dig(lock, "requires-python")) is not None:
+        return target_from_constraint(value, "uv.lock requires-python")
+    if lockfile == "poetry.lock" and (value := _dig(lock, "metadata", "python-versions")) is not None:
+        return target_from_constraint(value, "poetry.lock python-versions", poetry=True)
+    name = "pyproject.toml"
+    path, kind, _ = _check_path(root, root / name)
+    if path is None:
+        return DEFAULT_TARGET if kind == "include_missing" else default_target(f"{name} cannot be read")
+    try:
+        data = _load_toml(path, name)
+    except LockfileParseError:
+        return default_target(f"{name} cannot be parsed")
+    if (value := _dig(data, "project", "requires-python")) is not None:
+        return target_from_constraint(value, f"{name} requires-python")
+    if (value := _dig(data, "tool", "poetry", "dependencies", "python")) is not None:
+        return target_from_constraint(value, f"{name} poetry python", poetry=True)
+    return DEFAULT_TARGET
+
+
+def build_inventory(root: Path, member: str | None = None, python: str | None = None) -> Inventory:
     try:
         resolved = Path(root).resolve(strict=True)
     except OSError as exc:
@@ -932,7 +961,9 @@ def build_inventory(root: Path, member: str | None = None) -> Inventory:
             f"--member {member!r} only applies to a uv.lock workspace; "
             + (f"the lockfile found is {lockfile}" if lockfile else "no lockfile was found")
         )
-    tree = _RequirementsTree(resolved)
+    lock = _load_toml(path, lockfile) if path is not None and lockfile in ("uv.lock", "poetry.lock") else None
+    target = explicit_target(python) if python is not None else _find_target(resolved, lockfile, lock)
+    tree = _RequirementsTree(resolved, target)
     entries: list[InventoryEntry] = []
     lock_notes: list[str] = []
     app_root: str | None = "." if lockfile is not None else None
@@ -941,10 +972,10 @@ def build_inventory(root: Path, member: str | None = None) -> Inventory:
     if lockfile == "requirements.txt" and path is not None:
         tree.parse(path)
         entries = _apply_taint(tree.entries, tree.taints)
-    elif lockfile == "poetry.lock" and path is not None:
-        entries = _parse_poetry_lock(path, "poetry.lock")
-    elif lockfile == "uv.lock" and path is not None:
-        entries, lock_notes, app_root, selected, graph = _parse_uv_lock(path, "uv.lock", member)
+    elif lockfile == "poetry.lock" and lock is not None:
+        entries = _parse_poetry_lock(lock, "poetry.lock", target)
+    elif lockfile == "uv.lock" and lock is not None and path is not None:
+        entries, lock_notes, app_root, selected, graph = _parse_uv_lock(lock, path, "uv.lock", member, target)
     hint = HINT if lockfile is None or any(e.status is Status.UNPINNED for e in entries) else None
     return Inventory(
         str(resolved),
@@ -956,4 +987,5 @@ def build_inventory(root: Path, member: str | None = None) -> Inventory:
         app_root=app_root,
         member=selected,
         dependency_graph=graph,
+        target=target,
     )
