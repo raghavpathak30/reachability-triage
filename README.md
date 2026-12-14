@@ -128,3 +128,71 @@ Other flags of `scan`:
 - `requirements.txt`: only lines pinned with `==` are matched.
 
 Packages that are not pinned are not matched. In that case the text output starts with a line of the form "N packages are not pinned; they have M known advisories (any version). Pin them to check.", and the JSON has a `hint` that tells you to create a lockfile (`uv lock`, `poetry lock`, or `pip freeze > requirements.txt` in the environment you deploy). The scan never runs a resolver.
+
+## Measured results
+
+These are the results that the project recorded. Each number has its source in [DECISIONS.md](https://github.com/raghavpathak30/reachability-triage/blob/main/DECISIONS.md), named by section. There are no other measurements.
+
+### Five real apps
+
+The scanner was run on five open-source apps at fixed commits (section 38, item 1), with one snapshot passed explicitly, as an installed wheel. Section 42 is the current result; section 38 is the earlier run, on v0.7.0. The section 42 runs used the scanner after the unit S5 fixes, before the determinism fix of section 43 and before the 1.0.0 packaging-note fix. Findings are counted per group of the text output.
+
+| app | findings | groups 1 to 6 | exit | target Python | source |
+|---|---|---|---|---|---|
+| paperless-ngx | 47 | 0, 0, 0, 37, 10, 0 | 0 | 3.14 | section 42, results 2 |
+| private-gpt | 158 | 0, 0, 0, 156, 1, 1 | 0 | 3.11 | section 42, results 2 |
+| netbox | 1 | 0, 0, 0, 1, 0, 0 | 0 | 3.14 | section 42, results 2 |
+| ComfyUI | 0 | 0, 0, 0, 0, 0, 0 | 0 | 3.14 | section 42, results 2 |
+| open-webui, `--python 3.13` | 141 | 2, 0, 17, 80, 33, 9 | 1 | 3.13 | section 42, results 2 |
+| open-webui, default | 141 | 2, 0, 17, 84, 32, 6 | 1 | 3.12 | section 42, results 2 |
+
+ComfyUI has no finding because no advisory matches its five pinned packages. Most of its requirements are not pinned, so its output starts with the line "29 packages are not pinned; they have 333 known advisories (any version). Pin them to check." (section 42, results 2).
+
+In section 38 (v0.7.0), open-webui gave the same 141 findings. ComfyUI ended with exit 2 on an internal error, and paperless-ngx and private-gpt were degraded by causes that section 42 then fixed. Those two had 0, 0, 0, 0, 47, 0 and 0, 0, 0, 60, 96, 2 in section 38.
+
+Every output of these runs had zero `not_reachable` verdicts (section 42, results 1, rule a). The scan never says it.
+
+**Proven paths are rare.** The only `path_proven` findings in all five apps are two, and both are in open-webui, the app the scanner was developed against:
+
+- GHSA-3w57-8xmc-8v26 (anyio 4.14.0), final callee `anyio._core._subprocesses:open_process`.
+- GHSA-w6j9-cwv2-h6wq (pyjwt 2.13.0), final callee `jwt.api_jwk:PyJWK.__init__`.
+
+The project's author checked both by hand: both final callees are true symbols of their advisories, 2 of 2 (section 42, item 1). That is a check of two findings. It says nothing about how often a finding is right. The same open-webui run has 17 findings in group 3 (`PATH_TO_UNCONFIRMED_TARGET`). None of the other four apps has a finding in group 1, 2 or 3 (section 42, results 2).
+
+### Eval corpus
+
+The project has a corpus of small scan cases with labelled allowed answers, run on a lane with miniature stand-in packages and on a lane with real wheels (section 36).
+
+- The corpus failed its gate G2 on row E6 at the first run, on both lanes. Every hard gate passes only after a one-time change to E6's allowed answers (`NAME_ESCAPE` was added), which the project's author approved after that run. So the corpus meets its gates after a label exception made after the first run. It did not pass as pre-registered. Because the label was widened to admit an answer already seen, E6 passing is not independent evidence for the scan (section 36, items 1, 2 and 6).
+- Of the five G3 rows (the rows that test whether a path is found), only E1b ends as `path_proven`. E1r, E3r, E5 and T8 pass as `unknown`. Each stops at a step the scan does not resolve: a method called on the result of a constructor (E1r, E3r), a call of a module-level instance (E5), or a property read (T8). Even a complete path in those four would end as `PATH_TO_UNCONFIRMED_TARGET`, because their targets are `medium`. So the corpus does not show that the scan finds those paths (section 36, item 4).
+
+### Targets, not findings: the dataset comparison
+
+[dataset/v0.1](https://github.com/raghavpathak30/reachability-triage/blob/main/dataset/v0.1/README.md) has 25 advisories with labelled functions. Section 40 compared the targets that the scanner picks with those labels. The comparison ran before the S5 fixes. Only one advisory, lightrag-hku, was run again after them, and it is still not matched by the matching rule of section 40 (section 42, item 7).
+
+| measure | result | source |
+|---|---|---|
+| label recall: label symbols among the targets | 23 of 38 (60.5%) | section 40, results |
+| advisories with all, some, none of their label symbols found | 12, 2, 10 of 24 | section 40, results |
+| high-target precision: high targets that are label symbols | 11 of 12 (91.7%) | section 40, results |
+| advisories that have a high target | 8 of 25 | section 40, results |
+
+The sample is small: the 12 high targets come from 8 advisories. One high target is wrong: label-studio's `playground_replacements`, a helper that the fix deletes. Of the 15 label symbols not found, 9 were cut by the cap of 20 targets (section 40, results).
+
+These figures describe which function the scanner picks as a target. They do not say how often a finding is right. This README makes no claim about the correctness of findings.
+
+## Limits
+
+- Python only. The scan reads Python source and nothing else.
+- Static analysis. Source is parsed with `ast` and never run. Calls that are computed at run time, code that frameworks call for you, and attribute reads such as `request.form` are not followed. Results can differ between Python versions, because the source is parsed with the Python that runs the scan (section 37).
+- Proven paths are rare. A path is `path_proven` only to a `high` target, and a `high` target needs the advisory to name the function in code form and the fix commit to change it. A path to a `medium` target is never `path_proven`. The scan resolves calls with its own rules plus five link rules; calls it cannot resolve stop a path (section 36, item 4; section 42, results 3).
+- No Poetry app was scanned. `poetry.lock` support is tested on fixtures only (section 38, item 1).
+- A file that starts with a UTF-8 byte order mark is not parsed. It is reported as an `unparsed_file` gap. This is open until 1.0.1 (section 43, item 5; section 42, results 6).
+- The scan keeps at most 20 target functions per advisory. The cap can cut functions that the fix commit changed: it cost 9 of the 15 label symbols that the comparison did not find (`MAX_TARGETS` in `src/reachability/scan/targets.py`; section 40).
+- A wheel over 100 MB is not fetched (`MAX_DOWNLOAD_BYTES` in `src/reachability/scan/fetch.py`). Two open-webui rows of the dataset have no target for this reason (section 40).
+- A fix commit is read only when the advisory links a commit in the same GitHub repository. Any failure to get the diff is a `fix_commit_unavailable` gap.
+- When a wheel fetch fails, the finding says "Neither the advisory text nor the fix points to a Python function", which is not the cause. Some messages also print internal placeholder ids such as `?:__init__` as if they were the target. Both are open (section 42, results 10; section 38, results 7, B5).
+- `possible_unseen_importers` can miss an importer, as described above, so an empty list proves nothing.
+- Closure gaps. All five apps above ended with `closure incomplete` (section 42, results 2). The text prints the gap count, and the JSON lists the gaps.
+- The snapshot is a local copy. A scan does not update it. The `.sha256` file detects damage to the local file only.
+- Packages that are not pinned are counted, not matched.
