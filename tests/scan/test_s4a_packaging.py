@@ -12,7 +12,7 @@ def test_pyproject_metadata():
     p = _pyproject()
     proj = p["project"]
     assert proj["name"] == "reachability-triage"
-    assert proj["version"] == "0.7.0.dev0"
+    assert proj["version"] == "0.8.0.dev0"
     assert proj["requires-python"] == ">=3.11"
     assert proj["scripts"] == {"reachability": "reachability.cli:main"}
     assert "hatchling>=1.27,<2" in p["build-system"]["requires"]

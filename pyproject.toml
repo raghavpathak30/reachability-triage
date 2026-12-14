@@ -4,8 +4,10 @@ build-backend = "hatchling.build"
 
 [project]
 name = "reachability-triage"
-version = "0.7.0.dev0"
+version = "0.8.0.dev0"
 requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 dependencies = ["packaging>=26.3,<27"]
 
 [project.scripts]
@@ -27,3 +29,7 @@ include = [
   "src/reachability/triage/sandbox.py",
   "src/reachability/triage/index_adapter.py",
 ]
+
+# The wheel is built from this sdist. Test fixtures stay out: they hold code cut from third-party wheels.
+[tool.hatch.build.targets.sdist]
+only-include = ["src/reachability"]

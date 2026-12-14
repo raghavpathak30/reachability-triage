@@ -1,24 +1,10 @@
-"""The untrusted-text boundary between tool results and the agent's context.
+"""The untrusted-text boundary: redaction of instruction-like text.
 
-Every string that a tool call (`search_symbol`/`find_callers`/
-`resolve_import`, or their stringified results) hands back to the triage
-agent loop passes through `sandbox_untrusted_text` before it is appended to
-the loop's `list[Message]` context (`langgraph_loop.py`'s `sanitize_node`
-is the one call site). This module exists, and this function is named and
-called from U3's very first commit, specifically so the safety boundary is
-never something later "remembered" and retrofitted onto an already-gated
-loop -- see `agent_docs/PHASE2_TRIAGE_AGENT.md:140-146` and
-`DECISIONS.md`'s D3/D5 precedent, which this project has already paid for
-twice.
-
-U3's commit landed this function as an explicit identity passthrough; U4
-(this revision) fills in the real body below. Only the function's *body*
-changed between those two states -- its signature, its docstring's
-contract, and every caller's call site stayed fixed, so U3's gate (i)
-tests re-run byte-for-byte unmodified against this real implementation
-(`tests/test_triage_langgraph_loop_termination.py`, the Unit 6 cutover's
-port of the original hand-rolled-loop termination test file), per the
-plan's stated success criterion.
+The scan passes advisory text through `sandbox_untrusted_text` before it looks
+for candidate function names in it (`scan/targets.py`). The module was written for the
+triage agent's tool results, which is why the categories below speak of tools
+and prompts. That agent is archived on the branch `archive/service`
+(DECISIONS §39); this module stays in `triage/` because `scan/` imports it here.
 
 `sandbox_untrusted_text` performs three independent, non-raising passes
 over `raw` and returns a redacted copy. These are **heuristic, regex/
@@ -164,8 +150,7 @@ def temporary_secret_pattern(literal: str) -> Iterator[None]:
 
 
 def sandbox_untrusted_text(raw: str) -> str:
-    """Sanitize one string of untrusted tool-result text before it is
-    appended to the agent loop's context.
+    """Sanitize one string of untrusted text before anything else reads it.
 
     Runs three independent, non-raising redaction passes (verdict
     manipulation, unauthorized tool-invocation instructions, context

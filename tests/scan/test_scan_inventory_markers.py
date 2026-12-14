@@ -135,10 +135,7 @@ def test_marker_env_passed_is_complete(monkeypatch):
     assert set(seen[0]) == set(MARKER_ENV) | {"extra"}
 
 
-def test_marker_tree_shape_is_pinned_to_packaging():
-    import packaging
-
-    assert packaging.__version__ == "26.3"
+def test_marker_variables_of_a_mixed_expression():
     m = Marker('os_name == "posix" and ("a" in platform_release or python_version >= "3")')
     assert inventory._marker_variables(m) == {"os_name", "platform_release", "python_version"}
 

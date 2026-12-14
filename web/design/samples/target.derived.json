@@ -1,7 +1,0 @@
-{
- "package": "pkg",
- "version": "1.0.0",
- "target_module": "pkg.sink",
- "target_symbol": "vulnerable",
- "repo_url": null
-}

@@ -127,14 +127,14 @@ def test_requirements_deep_marker_line_is_unsupported_and_scan_continues(scan_ro
     assert deep.dist == "foo-bar"
     assert deep.version is None
     assert (deep.source_file, deep.line) == ("requirements.txt", 1)
-    assert deep.notes[0] == "marker is nested too deeply"
+    # The text of notes[0] depends on the packaging version: see test_s4a_markers.py.
     assert deep.notes[1].startswith("raw: Foo_Bar==1.0; (((")
     assert (baz.dist, baz.version, baz.status) == ("baz", "2.0", Status.PINNED)
     proc = run_cli(scan_root, snapshot_factory)
     assert proc.returncode == 0, proc.stderr
     assert "Traceback" not in proc.stderr
     assert "foo-bar | - | unsupported" in proc.stdout
-    assert "note: marker is nested too deeply" in proc.stdout
+    assert f"note: {deep.notes[0]}" in proc.stdout
     assert "baz | 2.0 | pinned" in proc.stdout
 
 
