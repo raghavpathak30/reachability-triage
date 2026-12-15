@@ -1,10 +1,12 @@
 import re
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from pathlib import PurePosixPath
 
 from reachability.index.edges_models import CallEdge
 from reachability.index.entrypoint_models import Entrypoint
+from reachability.index.entrypoints import is_test_relpath
 from reachability.index.reachability import ReachabilityBatch, _bfs, _build_by_caller
 from reachability.index.reachability_models import ReachabilityResult, Verdict
 from reachability.scan.combined import CombinedIndex
@@ -28,7 +30,13 @@ class QueryContext:
 
 def make_context(combined: CombinedIndex) -> QueryContext:
     app_modules = combined.app_modules
-    entrypoints = [ep for ep in combined.index.entrypoints if ep.module in app_modules]
+    entrypoints = [
+        replace(ep, is_test=True)
+        if not ep.is_test and is_test_relpath(PurePosixPath(combined.display_path(ep.file).removeprefix("app/")))
+        else ep
+        for ep in combined.index.entrypoints
+        if ep.module in app_modules
+    ]
     all_edges = combined.index.edges + combined.link_edges
     by_caller = _build_by_caller(all_edges)
     non_test = list(dict.fromkeys(ep.node_id for ep in entrypoints if not ep.is_test))
