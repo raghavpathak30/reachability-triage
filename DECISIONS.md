@@ -2741,3 +2741,53 @@ Added after the runs. Items 1-8 above are as committed in `6e2c126`, before any 
    - The list that traces every number in the documents to its source is in `.agent/progress.md`, which git ignores. A copy is `progress.md` in the output directory.
 
 **6. Not done here.** The GIF, the tag, a push, a merge to `main`, and any upload to PyPI or TestPyPI. The release workflow has still never run.
+
+## 45. 1.0.1: start points in test files (15 Dec 2026)
+
+Recorded before any code. Items 1-8 are not edited after work starts; runs and deviations go in Results below. §4 and §36-§44 are not edited. Raghav's brief of 15 Dec 2026 sets the scope.
+
+**The 1.0.0 bug.** `detect_decorator_entrypoints` and `detect_dunder_main_entrypoints` set `is_test=False` for every route, Celery, CLI and `__main__` start point, also in test files, and `patch` is in `_ROUTE_TAILS`, so `@patch` and `@mock.patch` are read as HTTP routes. A `test_*` function with `@mock.patch` therefore gets two entries for one node, a route (`is_test=False`) and a test function (`is_test=True`); the node counts as app code because `_non_test_ids` (`reachability.py:142-145`) takes the first. A path that starts only in a test gives `reachable` (`path_proven`) and exit 1. Raghav also confirmed on 1.0.0 that a FastAPI route in `tests/integration/fakeapp.py`, with `tests/integration/__init__.py` present and `tests/__init__.py` missing, gives `reachable` and exit 1. Measured on the pinned dogfood apps, start points marked as app code but located in test files: paperless-ngx 267 of 295, netbox 31 of 33, private-gpt 12 of 89, open-webui 0 of 622.
+
+1. **Rule, index.** Every start point of every source (route, Celery, CLI, `__main__`, console script, test function, fixture) in a test file has `is_test=True`. A test file is decided on the path relative to the indexed root (`src/` when that directory exists, else the repository root, as `discover_modules` does), never on the absolute path: a checkout under a folder named `test` or `tests` is not test code. A file is a test file when its name is `test_*.py` or `*_test.py`, or when a directory part of the relative path is `tests` or `test`. The rule is one function, shared by the index and the scan.
+2. **Rule, scan.** `find_app_files` (`scan/combined.py:119-124`) makes a directory without `__init__.py` that holds a child package an import root, so `tests/integration/views.py` is indexed as `integration/views.py` and the index rule alone does not see it as a test. `find_app_files` and the module names stay as they are. `make_context` (`scan/query.py:31-35`) applies the same shared function to the app-relative path that `combined.display` holds: an app start point whose app-relative path is a test file gets `is_test=True`. `ctx.entrypoints` holds the corrected entries, because `ReachabilityBatch` reads that list and not only the two BFS sets.
+3. **`patch` rule.** Outside test files, a decorator whose chain resolves, through the module's own imports, to `unittest.mock.patch` or `mock.patch` is not a start point. Forms: `from unittest.mock import patch`, `from mock import patch`, `import mock`, `import unittest.mock`, `from unittest import mock`, and `as` aliases of these. `import unittest.mock` binds the root name `unittest`, so the chain is resolved from the bound object. A real `@app.patch` or `@router.patch` route stays a start point, also in a module that imports `mock`, and so does a `patch` imported from a first-party module. Decorator ids are unresolved (`?:patch`, `?:mock.patch`, `?:app.patch`), so the rule reads the import table and not the id.
+4. **Residual, not fixed.** A bare, uncalled `@mock.patch` outside a test file has the id `?:patch` (`symbols.py:236` keeps only the last name) and no `patch` alias, so it stays a route. It is not valid `unittest.mock` use (`patch` needs arguments). Changing the decorator ids is an L2 change and out of scope.
+5. **Expected effects.**
+   - Findings whose only path starts in a test change from `reachable` to `reachable_only_from_tests`, exit 1 to 0 under the default `--fail-on`. An app can lose all its start points and give `unknown` with `NO_APP_ENTRYPOINTS` or `NO_ENTRYPOINTS`.
+   - No scan says `not_reachable`. No new runtime dependency.
+   - open-webui findings are expected identical to §42 (0 of 622 start points are in test files). For paperless-ngx, netbox and private-gpt, no count is predicted; every changed finding is reported.
+   - The engine eval (30 fixtures) and both scan-eval lanes are expected unchanged. Their results decide.
+6. **Re-run.** After the unit, with the built wheel in a fresh venv and `PYTHONPATH` unset: paperless-ngx, netbox, private-gpt and open-webui (also `--python 3.13`), snapshot `~/osv-snapshots/osv-pypi-2026-12-12.zip` and sha256 `465c2bcd46e4e8f90b41d8d6e23f218394f82796c547f1fcf9db156948964faa` passed explicitly. Control: paperless-ngx and private-gpt (and any app that differs) with the 1.0.0 wheel built from `main` (`6c5bbc6`), to separate this change from the B7 citation change of §43. Baselines: §42 outputs in `~/reachability-research/s5-2026-12-15/`, §43 outputs in `s5-b7-2026-12-15/`, the 1.0.0 open-webui run in `s4b2-2026-12-15/`. Outputs go to `~/reachability-research/v101-2026-12-15/`. Per app, start points before and after are counted by display path, split into app and test, and every finding whose group (`rank.py`) changed is listed with old and new values.
+7. **Stop rule.** If any recorded engine-eval verdict (`tests/fixtures/engine_eval_verdicts.json`) or scan-eval row changes, the unit stops and is reported. No label, recorded verdict file or frozen section is edited.
+8. **Docs and version.** README limits: (a) "reachable" means a call path exists, not that the flaw is exploitable (example: the anyio finding in open-webui reaches `open_process`, but the flaw needs the `extra_groups` argument and that path never passes it; the same note goes next to the anyio finding in `agent_docs/DEMO.md`); (b) what counts as a start point, saying that Django views and URLconf, Starlette `Route(...)` lists and top-level code without a `__main__` guard do not; (c) because of (b), the zero counts for paperless-ngx and netbox are weak evidence. Version `1.0.1` in `pyproject.toml`, `CITATION.cff` and the README citation; CHANGELOG entry that states the 1.0.0 bug plainly. `demo.tape` and the recorded DEMO run describe a 1.0.0 run and stay at 1.0.0. `CLAUDE.md` gets only a correction of its release-status and version statements.
+
+Out of scope: Django support, B5, B6, the 20-target cap, the 100 MB cap, SARIF, refactoring (a shared index-root helper, the TMPDIR guard), changing `symbols.py` decorator ids, `find_app_files`.
+
+### Results (15 Dec 2026)
+
+Added after the runs. Items 1-8 above are as committed in `f439b4b`. Outputs, commands, wheel hashes and checksums are in `~/reachability-research/v101-2026-12-15/` (`RESULTS.md`, `SHA256SUMS`). Code at `b182f3f`.
+
+**1. Checks.** Full bare `pytest`: 1657 passed, 2 skipped, no collection error (1630 and 2 on 1.0.0). Engine eval: 30/30 recorded verdicts identical, gates PASS. Both scan-eval lanes PASS and equal the §44 outputs apart from timings and stats keys. `scripts/check_wheel.sh` exit 0, installed-wheel tests 1443 passed and 2 skipped, `reachability --version` prints `1.0.1`. No recorded verdict, row or label changed, so the §45 item 7 stop rule did not fire. No linter is configured.
+
+**2. Fail first.** Before the detector change the two end-to-end scan tests (`@mock.patch` in `tests/test_app.py`; FastAPI route in `tests/integration/fakeapp.py` with `tests/integration/__init__.py` present and `tests/__init__.py` missing) failed with `reachable` and exit 1; after it they give `reachable_only_from_tests` and exit 0.
+
+**3. Start points, app alone, before (1.0.0 code) and after (1.0.1 code).** `is_test False` / `is_test True`; "in test files" is `is_test False` in a test file by display path.
+
+| app | before | in test files | after | in test files |
+|---|---|---|---|---|
+| paperless-ngx | 300 / 3673 | 267 | 33 / 3940 | 0 |
+| netbox | 41 / 6043 | 31 | 10 / 6074 | 0 |
+| private-gpt | 88 / 2307 | 13 | 75 / 2320 | 0 |
+| open-webui | 623 / 0 | 0 | 623 / 0 | 0 |
+
+   The in-test-file counts equal the brief's for paperless-ngx (267), netbox (31) and open-webui (0), and are 13 against 12 for private-gpt. The totals differ from the brief's (295, 33, 89, 622); the brief's counting method is not recorded, and these were counted on the app alone with test functions and fixtures included. Not resolved. No `is_test False` entry sits in a test-like path that the rule misses.
+
+**4. Findings, 1.0.1 against the 1.0.0 control wheel (`6c5bbc6`), default settings, 2026-12-12 snapshot and sha256 passed explicitly.** paperless-ngx 47, netbox 1, private-gpt 158, open-webui 141 (also `--python 3.13`): no finding changed in verdict, evidence level, reason code or group, and no group changed. Exit codes are equal (0, 0, 0, 1, 1). No scan output contains `not_reachable`. The 267 and 31 test-file start points did not change any finding in paperless-ngx or netbox.
+   - The first 1.0.1 open-webui run showed one change, GHSA-w6j9-cwv2-h6wq (pyjwt 2.13.0), `reachable`/`path_proven` to `unknown`/`PATH_TO_UNCONFIRMED_TARGET`. Its gaps hold one new `fix_commit_unavailable`, `HTTP 503` on the pyjwt fix commit, which the 1.0.0 run does not have. It is a fetch failure, not this change: a re-run on the warm cache gives 141 of 141 findings identical to 1.0.0 and the finding is `path_proven` again. private-gpt's 1.0.1 run had one 503 as well (nltk) without a finding change.
+   - open-webui 1.0.1 against §42: 141 findings, none changed in verdict, level, reason code or group, gaps identical (also on `--python 3.13`); the pyarrow `OPAQUE_CALL` finding cites another call because §42 predates §43, and the 1.0.0 control gives the same. The text run equals `s4b2-2026-12-15/g3-text.txt`. The two `path_proven` findings are the same two as in §42.
+
+**5. What this shows and does not show.** On these four apps the fix changes no finding. It changes how start points are flagged, and the new tests show it changes the verdict where a path starts only in a test. The venv Python is 3.13.18 for both versions; the §42 baselines do not record their interpreter.
+
+**6. Deviations.** None from items 1-8. `CLAUDE.md` was corrected in its release status and version statements as Raghav approved, and says 1.0.1 is not released. `demo.tape` and the DEMO.md recorded run stay at 1.0.0; DEMO.md got only the note of item 8(a). The README line on byte order marks (B6) now says it is open and not fixed in 1.0.1.
+
+**7. Not done here.** Tag, push, merge, PyPI upload, GIF.

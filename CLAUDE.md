@@ -16,9 +16,9 @@ Edits here do nothing until `/clear`, `/compact`, or restart.
 - Success criteria for any change: `reachability --help` runs clean, no debug prints
 
 ## NOT BUILT — do not describe these as existing
-v1.0.0 is not tagged. No release exists: nothing is on PyPI or TestPyPI, and the release workflow
-(`.github/workflows/release.yml`) has never run. README, `agent_docs/DEMO.md` and CHANGELOG are written
-for the CLI (S4b-2, `DECISIONS.md` §44). They do not claim that a release ran, so they stay true after one.
+v1.0.0 is tagged (`v1.0.0` at `6c5bbc6`, also on origin) and PyPI lists release `1.0.0` of `reachability-triage`
+(checked 15 Dec 2026). 1.0.1 (`pyproject.toml:7`, `DECISIONS.md` §45) is not tagged and not on PyPI. README,
+`agent_docs/DEMO.md` and CHANGELOG are written for the CLI (S4b-2, `DECISIONS.md` §44).
 No SARIF, no GitHub Action, no scan API or UI.
 Also not built (app scan): per-dist cached indexes; a closure-first fetch order; a
 dependency graph for requirements.txt or Poetry inputs; eviction for the CLI's wheel cache; a
@@ -37,7 +37,7 @@ and the wheel ships them: `__init__.py`, `index_adapter.py` (`build_repo_index`,
 `src/reachability/scan/targets.py:13`).
 
 Release setup (S4b-1, `DECISIONS.md` §39) is built:
-- Version `1.0.0` (`pyproject.toml:7`; `0.8.0.dev0` was never released). `reachability --version` (`_VersionAction`,
+- Version `1.0.1` on this branch (`pyproject.toml:7`; 1.0.0 is the released one; `0.8.0.dev0` was never released). `reachability --version` (`_VersionAction`,
   `src/reachability/cli.py:47`) reads the installed metadata; from a source tree it prints
   `reachability (source tree, not installed)`.
 - Licence Apache-2.0: `LICENSE`, `NOTICE` (data credits), `pyproject.toml:11-12`. The sdist holds only
@@ -174,8 +174,8 @@ JSON does not depend on the hash seed (`_opaque_path`, `src/reachability/index/r
 Open (B6, a 1.0.1 item; listed in README.md "Limits", `README.md:205`): a file starting with a UTF-8 byte order mark is not
 parsed; it is an `unparsed_file` gap.
 
-App scan unit S4b-2 (`DECISIONS.md` §44) is built, and v1.0.0 is still not tagged:
-- Version `1.0.0` and PyPI metadata (`pyproject.toml:7-30`; no `License ::` classifier, because the SPDX
+App scan unit S4b-2 (`DECISIONS.md` §44) is built; v1.0.0 has since been tagged and is on PyPI:
+- Version `1.0.0` at that tag and PyPI metadata (`pyproject.toml:7-30`; no `License ::` classifier, because the SPDX
   `license` field is set). The deep-marker note fix is above.
 - `README.md` (CLI, in the order of the brief; every link is an absolute https URL because PyPI shows it),
   `CHANGELOG.md` (one entry per tag v0.1.0 to v1.0.0; the v1.0.0 date is the tag's), `agent_docs/DEMO.md`

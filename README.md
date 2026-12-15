@@ -200,12 +200,15 @@ These figures describe which function the scanner picks as a target. They do not
 - Python only. The scan reads Python source and nothing else.
 - The scan always picks wheels and evaluates markers for CPython on Linux x86_64, whatever machine runs it. There is no flag to change that (`src/reachability/scan/target.py:31-45`; section 42, item 5).
 - Static analysis. Source is parsed with `ast` and never run. Calls that are computed at run time, code that frameworks call for you, and attribute reads such as `request.form` are not followed. Results can differ between Python versions, because the source is parsed with the Python that runs the scan (section 37).
+- "Reachable" means a call path exists. It does not mean the flaw is exploitable. Example: the anyio finding in open-webui (GHSA-3w57-8xmc-8v26) has a path that reaches `open_process`, but the flaw needs the `extra_groups` argument, and that path never passes it.
+- What counts as a start point (`src/reachability/index/entrypoints.py`): a top-level `if __name__ == "__main__":` (not nested, not an `elif`); a function in `[project.scripts]` or `[project.gui-scripts]` of `pyproject.toml`; a function or method with a decorator whose last name is `get`, `post`, `put`, `delete`, `patch`, `head`, `options`, `route`, `websocket` or `api_route` (not `patch` of `unittest.mock` or `mock`), `task`, `shared_task` or `command`. These do not count: Django views and URLconf, Starlette `Route(...)` lists, top-level code in a module without a `__main__` guard, class decorators, and `setup.py` or Poetry scripts. A test file is a file named `test_*.py` or `*_test.py`, or a file under a directory named `tests` or `test`. A start point in a test file is never an app start point: it only gives `reachable_only_from_tests`. Other test layouts, such as Django `tests.py` or a `testing/` directory, are still treated as app code. A bare, uncalled `@mock.patch` outside a test file is still read as a route (section 45).
+- Because of that list, the zero counts in groups 1 to 3 for paperless-ngx and netbox (section 42, results 2) are weak evidence. Those apps are Django apps, and their views are not start points for the scan.
 - Proven paths are rare. A path is `path_proven` only to a `high` target, and a `high` target needs the advisory to name the function in code form and the fix commit to change it. A path to a `medium` target is never `path_proven`. The scan resolves calls with its own rules plus five link rules; calls it cannot resolve stop a path (section 36, item 4; section 42, results 3).
 - No Poetry app was scanned. `poetry.lock` support is tested on fixtures only (section 38, item 1).
-- A file that starts with a UTF-8 byte order mark is not parsed. It is reported as an `unparsed_file` gap. This is open until 1.0.1 (section 43, item 5; section 42, results 6).
+- A file that starts with a UTF-8 byte order mark is not parsed. It is reported as an `unparsed_file` gap. This is open and not fixed in 1.0.1 (section 43, item 5; section 42, results 6).
 - The scan keeps at most 20 target functions per advisory. The cap can cut functions that the fix commit changed: it cost 9 of the 15 label symbols that the comparison did not find (`MAX_TARGETS` in `src/reachability/scan/targets.py`; section 40).
 - A wheel over 100 MB is not fetched (`MAX_DOWNLOAD_BYTES` in `src/reachability/scan/fetch.py`). Two open-webui rows of the dataset have no target for this reason (section 40).
-- A fix commit is read only when the advisory links a commit in the same GitHub repository. Any failure to get the diff is a `fix_commit_unavailable` gap.
+- A fix commit is read only when the advisory links a commit in the same GitHub repository. Any failure to get the diff is a `fix_commit_unavailable` gap. Without the diff, a `reachable` finding can become `unknown`, and the exit code can be 0. Run the scan again if you see this gap.
 - When a wheel fetch fails, the finding says "Neither the advisory text nor the fix points to a Python function", which is not the cause. Some messages also print internal placeholder ids such as `?:__init__` as if they were the target. Both are open (section 42, results 10; section 38, results 7, B5).
 - `possible_unseen_importers` can miss an importer, as described above, so an empty list proves nothing.
 - Closure gaps. All five apps above ended with `closure incomplete` (section 42, results 2). The text prints the gap count, and the JSON lists the gaps.
@@ -224,7 +227,7 @@ The code is Apache-2.0 ([LICENSE](https://github.com/raghavpathak30/reachability
 
 [CITATION.cff](https://github.com/raghavpathak30/reachability-triage/blob/main/CITATION.cff) names the software. Plain text:
 
-- Software: Raghav Pathak, reachability-triage, version 1.0.0, https://github.com/raghavpathak30/reachability-triage
+- Software: Raghav Pathak, reachability-triage, version 1.0.1, https://github.com/raghavpathak30/reachability-triage
 - Dataset: Raghav Pathak, Symbol dataset v0.1, https://github.com/raghavpathak30/reachability-triage/tree/main/dataset/v0.1 (labels drafted by Claude, checked by Raghav)
 
 `CITATION.cff` lists the dataset as a reference of type `data`. This is the nearest place that CFF 1.2.0 offers, because one file describes one work, and it is not a perfect fit.
