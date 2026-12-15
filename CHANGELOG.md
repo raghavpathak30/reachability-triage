@@ -6,6 +6,18 @@ The tags v0.1.0 to v0.3.5 are the web service (FastAPI, Postgres, an LLM triage 
 
 The version `0.8.0.dev0` was never released.
 
+## v1.0.1
+
+Date: the date of the git tag. DECISIONS: 45.
+
+Fixes a bug in 1.0.0 that could make a finding `reachable` (exit 1) when its path starts only in a test.
+
+- The bug (section 45). In 1.0.0 every start point in a test file was marked as app code, except `test_*` functions and fixtures. This covered routes, Celery tasks, CLI commands, `__main__` guards and console scripts. Also, `@patch` and `@mock.patch` from `unittest.mock` were read as HTTP routes. A path that started only in a test could therefore be `reachable` (`path_proven`) with exit 1, where `reachable_only_from_tests` and exit 0 is right. A route in `tests/integration/fakeapp.py` did the same when `tests/integration/__init__.py` exists and `tests/__init__.py` does not.
+- The fix. Every start point in a test file is a test start point. A test file is decided on the path relative to the indexed root, or to the app folder in a scan, never on the absolute path. Outside test files, `patch` imported from `unittest.mock` or `mock` is not a start point; `@app.patch` and `@router.patch` routes still are. A bare, uncalled `@mock.patch` outside a test file is still read as a route.
+- README limits: "reachable" does not mean exploitable, what counts as a start point, and why the zero counts for paperless-ngx and netbox are weak evidence. The same note is in `agent_docs/DEMO.md`.
+- Version 1.0.1 in `pyproject.toml`, `CITATION.cff` and the README citation. `demo.tape` and the recorded session in `agent_docs/DEMO.md` stay at 1.0.0.
+- Results of the re-run on the four apps: see DECISIONS section 45, Results.
+
 ## v1.0.0
 
 Date: the date of the git tag. DECISIONS: 38, 39, 40, 42, 43, 44.
