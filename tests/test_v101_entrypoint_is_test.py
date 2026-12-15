@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from reachability.index.build import build_l1_index
 from reachability.index.entrypoint_models import EntrypointSource
 from reachability.index.entrypoints import build_entrypoint_index
@@ -129,9 +131,6 @@ def test_every_entry_in_test_file_is_test(tmp_path):
     for e in eps:
         assert e.is_test == is_test_relpath(Path(e.file).relative_to(tmp_path))
     assert any(not e.is_test for e in eps)
-
-
-import pytest  # noqa: E402
 
 
 @pytest.mark.parametrize(
