@@ -60,6 +60,8 @@ GHSA-cg8m-r9f2-5wm2 black 26.5.1: unknown (PATH_TO_UNCONFIRMED_TARGET)
   fix: upgrade black 26.5.1 -> 26.10.1
 ```
 
+`reachable` means a call path exists. It does not mean the flaw is exploitable. The anyio path above reaches `open_process`, but the flaw (GHSA-3w57-8xmc-8v26) needs the `extra_groups` argument, and that path never passes it.
+
 ### The end of the output
 
 The last two lines of the same file, with the first line shortened here (the real line lists 149 package names; `...` marks what was cut):
