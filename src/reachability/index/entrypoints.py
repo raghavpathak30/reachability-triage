@@ -36,7 +36,7 @@ def _module_node(table: ModuleSymbolTable) -> SymbolNode | None:
 
 
 def detect_dunder_main_entrypoints(
-    report: DiscoveryReport, symbol_index: dict[str, ModuleSymbolTable]
+    report: DiscoveryReport, symbol_index: dict[str, ModuleSymbolTable], test_modules: frozenset[str]
 ) -> list[Entrypoint]:
     entrypoints: list[Entrypoint] = []
     for module in report.modules:
@@ -60,7 +60,7 @@ def detect_dunder_main_entrypoints(
                         module=dotted_name,
                         file=module.file_path,
                         lineno=stmt.lineno,
-                        is_test=False,
+                        is_test=dotted_name in test_modules,
                     )
                 )
     return entrypoints
@@ -86,7 +86,7 @@ def _strip_collision_suffix(qualname: str) -> str:
 
 
 def detect_console_script_entrypoints(
-    repo_root: Path, symbol_index: dict[str, ModuleSymbolTable]
+    repo_root: Path, symbol_index: dict[str, ModuleSymbolTable], test_modules: frozenset[str]
 ) -> list[Entrypoint]:
     entrypoints: list[Entrypoint] = []
     for target in _parse_console_scripts(repo_root).values():
@@ -114,7 +114,7 @@ def detect_console_script_entrypoints(
                 module=dotted_module,
                 file=match.file,
                 lineno=match.lineno,
-                is_test=False,
+                is_test=dotted_module in test_modules,
             )
         )
     return entrypoints
@@ -217,8 +217,8 @@ def build_entrypoint_index(
 ) -> list[Entrypoint]:
     test_modules = _test_modules(report, repo_root)
     all_entrypoints = (
-        detect_dunder_main_entrypoints(report, symbol_index)
-        + detect_console_script_entrypoints(repo_root, symbol_index)
+        detect_dunder_main_entrypoints(report, symbol_index, test_modules)
+        + detect_console_script_entrypoints(repo_root, symbol_index, test_modules)
         + detect_decorator_entrypoints(symbol_index, test_modules)
         + detect_test_entrypoints(report, symbol_index, test_modules)
     )
