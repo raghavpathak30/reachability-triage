@@ -1,6 +1,6 @@
 import ast
 import tomllib
-from pathlib import Path
+from pathlib import Path, PurePath
 
 from .entrypoint_models import Entrypoint, EntrypointSource
 from .models import DiscoveryReport
@@ -132,20 +132,41 @@ def _decorator_tail(decorator_id: str) -> str:
     return tail.split(".")[-1]
 
 
-def detect_decorator_entrypoints(symbol_index: dict[str, ModuleSymbolTable]) -> list[Entrypoint]:
+def is_test_relpath(rel: PurePath) -> bool:
+    """True when a path relative to the indexed root (or the app dir) is a test file."""
+    name = rel.name
+    if name.startswith("test_") and name.endswith(".py"):
+        return True
+    if name.endswith("_test.py"):
+        return True
+    return any(part in ("tests", "test") for part in rel.parts[:-1])
+
+
+def _test_modules(report: DiscoveryReport, repo_root: Path) -> frozenset[str]:
+    src_dir = repo_root / "src"
+    root = src_dir if src_dir.is_dir() else repo_root
+    return frozenset(
+        m.dotted_name for m in report.modules if is_test_relpath(m.file_path.relative_to(root))
+    )
+
+
+def detect_decorator_entrypoints(
+    symbol_index: dict[str, ModuleSymbolTable], test_modules: frozenset[str] = frozenset()
+) -> list[Entrypoint]:
     entrypoints: list[Entrypoint] = []
     for module, table in symbol_index.items():
+        in_test = module in test_modules
         for node in table.nodes:
             if node.kind not in (NodeKind.FUNCTION, NodeKind.ASYNCFUNCTION, NodeKind.METHOD):
                 continue
             for decorator_id in node.decorators:
                 tail = _decorator_tail(decorator_id)
                 if tail in _ROUTE_TAILS:
-                    source, is_test = EntrypointSource.ROUTE_DECORATOR, False
+                    source, is_test = EntrypointSource.ROUTE_DECORATOR, in_test
                 elif tail in _CELERY_TAILS:
-                    source, is_test = EntrypointSource.CELERY_TASK, False
+                    source, is_test = EntrypointSource.CELERY_TASK, in_test
                 elif tail in _CLI_TAILS:
-                    source, is_test = EntrypointSource.CLI_DECORATOR, False
+                    source, is_test = EntrypointSource.CLI_DECORATOR, in_test
                 elif tail in _FIXTURE_TAILS:
                     source, is_test = EntrypointSource.PYTEST_FIXTURE, True
                 else:
@@ -163,21 +184,12 @@ def detect_decorator_entrypoints(symbol_index: dict[str, ModuleSymbolTable]) -> 
     return entrypoints
 
 
-def _looks_like_test_file(file_path: Path) -> bool:
-    name = file_path.name
-    if name.startswith("test_") and name.endswith(".py"):
-        return True
-    if name.endswith("_test.py"):
-        return True
-    return any(part in ("tests", "test") for part in file_path.parts)
-
-
 def detect_test_entrypoints(
-    report: DiscoveryReport, symbol_index: dict[str, ModuleSymbolTable]
+    report: DiscoveryReport, symbol_index: dict[str, ModuleSymbolTable], test_modules: frozenset[str]
 ) -> list[Entrypoint]:
     entrypoints: list[Entrypoint] = []
     for module in report.modules:
-        if not _looks_like_test_file(module.file_path):
+        if module.dotted_name not in test_modules:
             continue
         table = symbol_index.get(module.dotted_name)
         if table is None:
@@ -203,11 +215,12 @@ def detect_test_entrypoints(
 def build_entrypoint_index(
     report: DiscoveryReport, symbol_index: dict[str, ModuleSymbolTable], repo_root: Path
 ) -> list[Entrypoint]:
+    test_modules = _test_modules(report, repo_root)
     all_entrypoints = (
         detect_dunder_main_entrypoints(report, symbol_index)
         + detect_console_script_entrypoints(repo_root, symbol_index)
-        + detect_decorator_entrypoints(symbol_index)
-        + detect_test_entrypoints(report, symbol_index)
+        + detect_decorator_entrypoints(symbol_index, test_modules)
+        + detect_test_entrypoints(report, symbol_index, test_modules)
     )
     seen: set[tuple[EntrypointSource, str]] = set()
     deduped: list[Entrypoint] = []
