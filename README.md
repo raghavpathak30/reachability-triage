@@ -208,7 +208,7 @@ These figures describe which function the scanner picks as a target. They do not
 - A file that starts with a UTF-8 byte order mark is not parsed. It is reported as an `unparsed_file` gap. This is open and not fixed in 1.0.1 (section 43, item 5; section 42, results 6).
 - The scan keeps at most 20 target functions per advisory. The cap can cut functions that the fix commit changed: it cost 9 of the 15 label symbols that the comparison did not find (`MAX_TARGETS` in `src/reachability/scan/targets.py`; section 40).
 - A wheel over 100 MB is not fetched (`MAX_DOWNLOAD_BYTES` in `src/reachability/scan/fetch.py`). Two open-webui rows of the dataset have no target for this reason (section 40).
-- A fix commit is read only when the advisory links a commit in the same GitHub repository. Any failure to get the diff is a `fix_commit_unavailable` gap.
+- A fix commit is read only when the advisory links a commit in the same GitHub repository. Any failure to get the diff is a `fix_commit_unavailable` gap. Without the diff, a `reachable` finding can become `unknown`, and the exit code can be 0. Run the scan again if you see this gap.
 - When a wheel fetch fails, the finding says "Neither the advisory text nor the fix points to a Python function", which is not the cause. Some messages also print internal placeholder ids such as `?:__init__` as if they were the target. Both are open (section 42, results 10; section 38, results 7, B5).
 - `possible_unseen_importers` can miss an importer, as described above, so an empty list proves nothing.
 - Closure gaps. All five apps above ended with `closure incomplete` (section 42, results 2). The text prints the gap count, and the JSON lists the gaps.
