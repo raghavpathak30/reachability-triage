@@ -129,3 +129,62 @@ def test_every_entry_in_test_file_is_test(tmp_path):
     for e in eps:
         assert e.is_test == is_test_relpath(Path(e.file).relative_to(tmp_path))
     assert any(not e.is_test for e in eps)
+
+
+import pytest  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "header, deco",
+    [
+        ("from unittest.mock import patch", "@patch('x')"),
+        ("from unittest.mock import patch", "@patch"),
+        ("import mock", "@mock.patch('x')"),
+        ("from mock import patch", "@patch('x')"),
+        ("import unittest.mock", "@unittest.mock.patch('x')"),
+        ("from unittest import mock", "@mock.patch('x')"),
+        ("import unittest.mock as um", "@um.patch('x')"),
+        ("from unittest.mock import patch as p", "@p('x')"),
+        ("try:\n    from unittest import mock\nexcept ImportError:\n    import mock", "@mock.patch('x')"),
+    ],
+)
+def test_mock_patch_outside_test_file_is_not_a_start_point(tmp_path, header, deco):
+    eps = _build(tmp_path, {"mod.py": f"{header}\n\n\n{deco}\ndef f(m=None):\n    return 1\n"})
+    assert [e for e in eps if e.source == EntrypointSource.ROUTE_DECORATOR] == []
+
+
+@pytest.mark.parametrize("deco", ["@app.patch('/x')", "@router.patch('/x')"])
+def test_real_patch_route_stays_a_route(tmp_path, deco):
+    eps = _build(tmp_path, {"mod.py": f"{deco}\ndef f():\n    return 1\n"})
+    (ep,) = [e for e in eps if e.source == EntrypointSource.ROUTE_DECORATOR]
+    assert ep.is_test is False
+
+
+def test_app_patch_stays_a_route_when_module_imports_mock(tmp_path):
+    eps = _build(tmp_path, {"mod.py": "import mock\n\n\n@app.patch('/x')\ndef f():\n    return 1\n"})
+    assert [e for e in eps if e.source == EntrypointSource.ROUTE_DECORATOR]
+
+
+def test_first_party_patch_stays_a_route(tmp_path):
+    eps = _build(
+        tmp_path,
+        {"pkg/__init__.py": "", "pkg/lib.py": "def patch(x):\n    return x\n",
+         "pkg/mod.py": "from .lib import patch\n\n\n@patch('x')\ndef f():\n    return 1\n"},
+    )
+    assert [e for e in eps if e.source == EntrypointSource.ROUTE_DECORATOR and e.module == "pkg.mod"]
+
+
+def test_bare_attribute_mock_patch_outside_test_file_is_residual(tmp_path):
+    eps = _build(tmp_path, {"mod.py": "import mock\n\n\n@mock.patch\ndef f():\n    return 1\n"})
+    assert [e for e in eps if e.source == EntrypointSource.ROUTE_DECORATOR]
+
+
+def test_dedupe_one_entry_per_source_and_node(tmp_path):
+    eps = _build(
+        tmp_path,
+        {"tests/test_x.py": "import mock\n\n\n@mock.patch('x.y')\ndef test_it(m):\n    pass\n"},
+    )
+    keys = [(e.source, e.node_id) for e in eps]
+    assert len(keys) == len(set(keys))
+    assert {e.source for e in eps} == {EntrypointSource.ROUTE_DECORATOR, EntrypointSource.TEST_FUNCTION}
+    assert all(e.is_test for e in eps)

@@ -3,7 +3,7 @@ import tomllib
 from pathlib import Path, PurePath
 
 from .entrypoint_models import Entrypoint, EntrypointSource
-from .models import DiscoveryReport
+from .models import DiscoveryReport, ImportAlias, ModuleImportTable
 from .symbol_models import ModuleSymbolTable, NodeKind, SymbolNode
 
 _ROUTE_TAILS = {"get", "post", "put", "delete", "patch", "head", "options", "route", "websocket", "api_route"}
@@ -150,18 +150,45 @@ def _test_modules(report: DiscoveryReport, repo_root: Path) -> frozenset[str]:
     )
 
 
+_MOCK_PATCH_NAMES = {"unittest.mock.patch", "mock.patch"}
+
+
+def _is_mock_patch(decorator_id: str, aliases: list[ImportAlias]) -> bool:
+    if not decorator_id.startswith("?:"):
+        return False
+    first, *rest = decorator_id[2:].split(".")
+    for alias in aliases:
+        if alias.local_name != first or alias.is_relative:
+            continue
+        if alias.target_symbol is not None:
+            bound = f"{alias.target_module}.{alias.target_symbol}"
+        elif alias.local_name != alias.target_module and alias.target_module.startswith(first + "."):
+            bound = first
+        else:
+            bound = alias.target_module
+        if ".".join([bound, *rest]) in _MOCK_PATCH_NAMES:
+            return True
+    return False
+
+
 def detect_decorator_entrypoints(
-    symbol_index: dict[str, ModuleSymbolTable], test_modules: frozenset[str] = frozenset()
+    symbol_index: dict[str, ModuleSymbolTable],
+    test_modules: frozenset[str] = frozenset(),
+    import_tables: dict[str, ModuleImportTable] | None = None,
 ) -> list[Entrypoint]:
     entrypoints: list[Entrypoint] = []
     for module, table in symbol_index.items():
         in_test = module in test_modules
+        table_imports = import_tables.get(module) if import_tables else None
+        aliases = table_imports.aliases if table_imports else []
         for node in table.nodes:
             if node.kind not in (NodeKind.FUNCTION, NodeKind.ASYNCFUNCTION, NodeKind.METHOD):
                 continue
             for decorator_id in node.decorators:
                 tail = _decorator_tail(decorator_id)
                 if tail in _ROUTE_TAILS:
+                    if not in_test and _is_mock_patch(decorator_id, aliases):
+                        continue
                     source, is_test = EntrypointSource.ROUTE_DECORATOR, in_test
                 elif tail in _CELERY_TAILS:
                     source, is_test = EntrypointSource.CELERY_TASK, in_test
@@ -219,7 +246,7 @@ def build_entrypoint_index(
     all_entrypoints = (
         detect_dunder_main_entrypoints(report, symbol_index, test_modules)
         + detect_console_script_entrypoints(repo_root, symbol_index, test_modules)
-        + detect_decorator_entrypoints(symbol_index, test_modules)
+        + detect_decorator_entrypoints(symbol_index, test_modules, report.import_tables)
         + detect_test_entrypoints(report, symbol_index, test_modules)
     )
     seen: set[tuple[EntrypointSource, str]] = set()
