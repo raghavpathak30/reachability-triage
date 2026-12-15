@@ -2762,3 +2762,32 @@ Recorded before any code. Items 1-8 are not edited after work starts; runs and d
 8. **Docs and version.** README limits: (a) "reachable" means a call path exists, not that the flaw is exploitable (example: the anyio finding in open-webui reaches `open_process`, but the flaw needs the `extra_groups` argument and that path never passes it; the same note goes next to the anyio finding in `agent_docs/DEMO.md`); (b) what counts as a start point, saying that Django views and URLconf, Starlette `Route(...)` lists and top-level code without a `__main__` guard do not; (c) because of (b), the zero counts for paperless-ngx and netbox are weak evidence. Version `1.0.1` in `pyproject.toml`, `CITATION.cff` and the README citation; CHANGELOG entry that states the 1.0.0 bug plainly. `demo.tape` and the recorded DEMO run describe a 1.0.0 run and stay at 1.0.0. `CLAUDE.md` gets only a correction of its release-status and version statements.
 
 Out of scope: Django support, B5, B6, the 20-target cap, the 100 MB cap, SARIF, refactoring (a shared index-root helper, the TMPDIR guard), changing `symbols.py` decorator ids, `find_app_files`.
+
+### Results (15 Dec 2026)
+
+Added after the runs. Items 1-8 above are as committed in `f439b4b`. Outputs, commands, wheel hashes and checksums are in `~/reachability-research/v101-2026-12-15/` (`RESULTS.md`, `SHA256SUMS`). Code at `b182f3f`.
+
+**1. Checks.** Full bare `pytest`: 1657 passed, 2 skipped, no collection error (1630 and 2 on 1.0.0). Engine eval: 30/30 recorded verdicts identical, gates PASS. Both scan-eval lanes PASS and equal the §44 outputs apart from timings and stats keys. `scripts/check_wheel.sh` exit 0, installed-wheel tests 1443 passed and 2 skipped, `reachability --version` prints `1.0.1`. No recorded verdict, row or label changed, so the §45 item 7 stop rule did not fire. No linter is configured.
+
+**2. Fail first.** Before the detector change the two end-to-end scan tests (`@mock.patch` in `tests/test_app.py`; FastAPI route in `tests/integration/fakeapp.py` with `tests/integration/__init__.py` present and `tests/__init__.py` missing) failed with `reachable` and exit 1; after it they give `reachable_only_from_tests` and exit 0.
+
+**3. Start points, app alone, before (1.0.0 code) and after (1.0.1 code).** `is_test False` / `is_test True`; "in test files" is `is_test False` in a test file by display path.
+
+| app | before | in test files | after | in test files |
+|---|---|---|---|---|
+| paperless-ngx | 300 / 3673 | 267 | 33 / 3940 | 0 |
+| netbox | 41 / 6043 | 31 | 10 / 6074 | 0 |
+| private-gpt | 88 / 2307 | 13 | 75 / 2320 | 0 |
+| open-webui | 623 / 0 | 0 | 623 / 0 | 0 |
+
+   The in-test-file counts equal the brief's for paperless-ngx (267), netbox (31) and open-webui (0), and are 13 against 12 for private-gpt. The totals differ from the brief's (295, 33, 89, 622); the brief's counting method is not recorded, and these were counted on the app alone with test functions and fixtures included. Not resolved. No `is_test False` entry sits in a test-like path that the rule misses.
+
+**4. Findings, 1.0.1 against the 1.0.0 control wheel (`6c5bbc6`), default settings, 2026-12-12 snapshot and sha256 passed explicitly.** paperless-ngx 47, netbox 1, private-gpt 158, open-webui 141 (also `--python 3.13`): no finding changed in verdict, evidence level, reason code or group, and no group changed. Exit codes are equal (0, 0, 0, 1, 1). No scan output contains `not_reachable`. The 267 and 31 test-file start points did not change any finding in paperless-ngx or netbox.
+   - The first 1.0.1 open-webui run showed one change, GHSA-w6j9-cwv2-h6wq (pyjwt 2.13.0), `reachable`/`path_proven` to `unknown`/`PATH_TO_UNCONFIRMED_TARGET`. Its gaps hold one new `fix_commit_unavailable`, `HTTP 503` on the pyjwt fix commit, which the 1.0.0 run does not have. It is a fetch failure, not this change: a re-run on the warm cache gives 141 of 141 findings identical to 1.0.0 and the finding is `path_proven` again. private-gpt's 1.0.1 run had one 503 as well (nltk) without a finding change.
+   - open-webui 1.0.1 against §42: 141 findings, none changed in verdict, level, reason code or group, gaps identical (also on `--python 3.13`); the pyarrow `OPAQUE_CALL` finding cites another call because §42 predates §43, and the 1.0.0 control gives the same. The text run equals `s4b2-2026-12-15/g3-text.txt`. The two `path_proven` findings are the same two as in §42.
+
+**5. What this shows and does not show.** On these four apps the fix changes no finding. It changes how start points are flagged, and the new tests show it changes the verdict where a path starts only in a test. The venv Python is 3.13.18 for both versions; the §42 baselines do not record their interpreter.
+
+**6. Deviations.** None from items 1-8. `CLAUDE.md` was corrected in its release status and version statements as Raghav approved, and says 1.0.1 is not released. `demo.tape` and the DEMO.md recorded run stay at 1.0.0; DEMO.md got only the note of item 8(a). The README line on byte order marks (B6) now says it is open and not fixed in 1.0.1.
+
+**7. Not done here.** Tag, push, merge, PyPI upload, GIF.
