@@ -200,6 +200,9 @@ These figures describe which function the scanner picks as a target. They do not
 - Python only. The scan reads Python source and nothing else.
 - The scan always picks wheels and evaluates markers for CPython on Linux x86_64, whatever machine runs it. There is no flag to change that (`src/reachability/scan/target.py:31-45`; section 42, item 5).
 - Static analysis. Source is parsed with `ast` and never run. Calls that are computed at run time, code that frameworks call for you, and attribute reads such as `request.form` are not followed. Results can differ between Python versions, because the source is parsed with the Python that runs the scan (section 37).
+- "Reachable" means a call path exists. It does not mean the flaw is exploitable. Example: the anyio finding in open-webui (GHSA-3w57-8xmc-8v26) has a path that reaches `open_process`, but the flaw needs the `extra_groups` argument, and that path never passes it.
+- What counts as a start point (`src/reachability/index/entrypoints.py`): a top-level `if __name__ == "__main__":` (not nested, not an `elif`); a function in `[project.scripts]` or `[project.gui-scripts]` of `pyproject.toml`; a function or method with a decorator whose last name is `get`, `post`, `put`, `delete`, `patch`, `head`, `options`, `route`, `websocket` or `api_route` (not `patch` of `unittest.mock` or `mock`), `task`, `shared_task` or `command`. These do not count: Django views and URLconf, Starlette `Route(...)` lists, top-level code in a module without a `__main__` guard, class decorators, and `setup.py` or Poetry scripts. Code in a test file is never an app start point: it only gives `reachable_only_from_tests`. A bare, uncalled `@mock.patch` outside a test file is still read as a route (section 45).
+- Because of that list, the zero counts in groups 1 to 3 for paperless-ngx and netbox (section 42, results 2) are weak evidence. Those apps are Django apps, and their views are not start points for the scan.
 - Proven paths are rare. A path is `path_proven` only to a `high` target, and a `high` target needs the advisory to name the function in code form and the fix commit to change it. A path to a `medium` target is never `path_proven`. The scan resolves calls with its own rules plus five link rules; calls it cannot resolve stop a path (section 36, item 4; section 42, results 3).
 - No Poetry app was scanned. `poetry.lock` support is tested on fixtures only (section 38, item 1).
 - A file that starts with a UTF-8 byte order mark is not parsed. It is reported as an `unparsed_file` gap. This is open until 1.0.1 (section 43, item 5; section 42, results 6).
@@ -224,7 +227,7 @@ The code is Apache-2.0 ([LICENSE](https://github.com/raghavpathak30/reachability
 
 [CITATION.cff](https://github.com/raghavpathak30/reachability-triage/blob/main/CITATION.cff) names the software. Plain text:
 
-- Software: Raghav Pathak, reachability-triage, version 1.0.0, https://github.com/raghavpathak30/reachability-triage
+- Software: Raghav Pathak, reachability-triage, version 1.0.1, https://github.com/raghavpathak30/reachability-triage
 - Dataset: Raghav Pathak, Symbol dataset v0.1, https://github.com/raghavpathak30/reachability-triage/tree/main/dataset/v0.1 (labels drafted by Claude, checked by Raghav)
 
 `CITATION.cff` lists the dataset as a reference of type `data`. This is the nearest place that CFF 1.2.0 offers, because one file describes one work, and it is not a perfect fit.
